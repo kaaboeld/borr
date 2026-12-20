@@ -25,7 +25,7 @@ usage() {
 scripts/release.sh <patch|minor|major|X.Y.Z> [--dry-run] [--push] [--github]
 
 Собирает git-релиз:
-  1. поднимает VERSION, Cargo.toml и site/package.json
+  1. поднимает VERSION и Cargo.toml
   2. переносит Unreleased в CHANGELOG.md и дописывает коммиты с прошлого тега
   3. собирает borr-pack и borr-unpack
   4. создаёт коммит и тег vX.Y.Z
@@ -144,13 +144,6 @@ if n != 1:
     raise SystemExit("не удалось обновить version в Cargo.toml")
 cargo.write_text(text, encoding="utf-8")
 
-pkg_path = root / "site" / "package.json"
-pkg = pkg_path.read_text(encoding="utf-8")
-pkg, n = re.subn(r'"version":\s*"[^"]+"', f'"version": "{nxt}"', pkg, count=1)
-if n != 1:
-    raise SystemExit("не удалось обновить version в site/package.json")
-pkg_path.write_text(pkg, encoding="utf-8")
-
 changelog = root / "CHANGELOG.md"
 body = changelog.read_text(encoding="utf-8")
 unreleased = "## [Unreleased]"
@@ -244,7 +237,7 @@ tar -C "$DIST" -czf "$ARCHIVE" "borr-$NEXT"
   shasum -a 256 "$(basename "$ARCHIVE")" > SHA256SUMS
 )
 
-git -C "$ROOT" add VERSION CHANGELOG.md borr-desktop/Cargo.toml borr-desktop/Cargo.lock site/package.json
+git -C "$ROOT" add VERSION CHANGELOG.md borr-desktop/Cargo.toml borr-desktop/Cargo.lock
 git -C "$ROOT" commit -m "$(cat <<EOF
 Release $NEXT
 

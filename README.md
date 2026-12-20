@@ -6,6 +6,7 @@ BORR хранит смысл файла и пишет один запечата�
 Текущая версия: [`VERSION`](VERSION). История изменений: [`CHANGELOG.md`](CHANGELOG.md).
 
 Сайт: [creacl.co](https://creacl.co).
+Репозиторий сайта: [github.com/kaaboeld/borr-site](https://github.com/kaaboeld/borr-site).
 
 ## Структура
 
@@ -16,13 +17,12 @@ scripts/build.sh        сборка borr-pack и borr-unpack
 scripts/release.sh      git-релиз: версия, changelog, тег, dist/
 borr-desktop/           крейт упаковщика и распаковщика
 borr-desktop/src/       исходники ядра
-borr-desktop/release/   собранные бинарники для сайта и CLI
+borr-desktop/release/   собранные бинарники для CLI
 borr-desktop/docs/BORR-METRICS.md
                         таблица размеров
-site/                   лендинг, документация и локальное приложение
-site/saved/passage/     сохранённый фон прохода, на странице его нет
 tools/styx.py           Стикс, постоянный слой ядра
 archive/                снятые части проекта, в сборку не входят
+site/                   отдельный репозиторий лендинга, в этот git не входит
 ```
 
 Стикс не отключается. Новые слои упаковки получают следующее свободное имя из «Божественной комедии».
@@ -35,12 +35,8 @@ archive/                снятые части проекта, в сборку 
 scripts/build.sh
 ```
 
-Скрипт собирает release-бинарники и кладёт их в:
-
-- `borr-desktop/release/`
-- `site/public/downloads/`
-
-Локальное приложение сайта вызывает `borr-desktop/release/borr-pack` и `borr-unpack`.
+Скрипт собирает release-бинарники и кладёт их в `borr-desktop/release/`.
+Если рядом лежит папка `site/`, те же файлы копируются в `site/bin/`.
 
 Проверка версии:
 
@@ -63,23 +59,19 @@ borr-desktop/release/borr-unpack файл.borr --key 'пароль'
 
 ## Сайт
 
+Сайт вынесен в отдельный репозиторий, чтобы его можно было опубликовать на Vercel.
+
 ```sh
 cd site
 npm install
 npm run dev
 ```
 
-Nuxt печатает локальный адрес. Обычно это `http://localhost:3000/` или `http://localhost:3001/`.
-
-Страницы:
-
-- `/` — лендинг
-- `/docs` — документация
-- `/app` — пакер и анпакер
+Подробности: [`site/README.md`](site/README.md).
 
 ## Версии и релизы
 
-Версия одна на весь проект. Её держат `VERSION`, `borr-desktop/Cargo.toml` и `site/package.json`.
+Версия архиватора одна. Её держат `VERSION` и `borr-desktop/Cargo.toml`.
 
 Перед первым релизом нужен git-репозиторий и чистый коммит.
 

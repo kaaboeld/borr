@@ -13,15 +13,8 @@ borr-desktop/release/borr-pack
 borr-desktop/release/borr-unpack
 borr-desktop/release/borr-crystal
 
-# Site
-site/node_modules/
-site/.nuxt/
-site/.output/
-site/.nitro/
-site/.cache/
-site/dist/
-site/public/downloads/borr-pack
-site/public/downloads/borr-unpack
+# Site lives in its own repository
+/site/
 
 # Release artifacts
 dist/
