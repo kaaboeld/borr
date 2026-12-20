@@ -10,10 +10,15 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
 ### Changed
 
 - The release ships two macOS downloads: the CLI binary `borr`, and the desktop app `BORR.app`.
 - The CLI packs with `borr pack` and unpacks with `borr unpack`. The key is required.
+
+- Ship one CLI binary and a macOS desktop app.
+- Rewrite the README in English to match the documentation.
 
 ## [0.1.1] - 2026-12-20
 
