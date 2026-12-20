@@ -27,3 +27,7 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Local planning notes kept outside the repository
+ROADMAP.md
+MARKETING.md
