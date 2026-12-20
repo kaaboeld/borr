@@ -1,0 +1,51 @@
+program 7zz
+functions 6439
+
+OK _Ppmd7_Construct @ 10001497c -> _Ppmd7_Construct.c
+OK _Ppmd7_Alloc @ 100014a94 -> _Ppmd7_Alloc.c
+OK _Ppmd7_Init @ 100014b14 -> _Ppmd7_Init.c
+OK _Ppmd7_MakeEscFreq @ 100015304 -> _Ppmd7_MakeEscFreq.c
+OK _Ppmd7_Update1 @ 1000153a8 -> _Ppmd7_Update1.c
+OK _Ppmd7_Update1_0 @ 1000156fc -> _Ppmd7_Update1_0.c
+OK _Ppmd7_Update2 @ 100015764 -> _Ppmd7_Update2.c
+OK _Ppmd7_UpdateModel @ 100014c98 -> _Ppmd7_UpdateModel.c
+OK _Ppmd7_RestartModel @ 100014b1c -> _Ppmd7_RestartModel.c
+OK _Ppmd7_Rescale @ 100015434 -> _Ppmd7_Rescale.c
+OK _Ppmd7_CreateSuccessors @ 100015098 -> _Ppmd7_CreateSuccessors.c
+OK _Ppmd7_NextContext @ 1000156c4 -> _Ppmd7_NextContext.c
+OK _Ppmd7z_EncodeSymbols @ 1000168fc -> _Ppmd7z_EncodeSymbols.c
+OK _Ppmd7z_DecodeSymbol @ 100015b04 -> _Ppmd7z_DecodeSymbol.c
+OK _Ppmd7z_Init_RangeEnc @ 100016830 -> _Ppmd7z_Init_RangeEnc.c
+OK _Ppmd7z_RangeEnc_ShiftLow @ 10001687c -> _Ppmd7z_RangeEnc_ShiftLow.c
+OK _Ppmd7z_Flush_RangeEnc @ 10001684c -> _Ppmd7z_Flush_RangeEnc.c
+OK _Ppmd7z_RangeDec_Init @ 100015a94 -> _Ppmd7z_RangeDec_Init.c
+OK _Ppmd8_Init @ 100017104 -> _Ppmd8_Init.c
+OK _Ppmd8_MakeEscFreq @ 100017eb8 -> _Ppmd8_MakeEscFreq.c
+OK _Ppmd8_Update1 @ 100017f48 -> _Ppmd8_Update1.c
+OK _Ppmd8_Update1_0 @ 10001826c -> _Ppmd8_Update1_0.c
+OK _Ppmd8_Update2 @ 1000182d4 -> _Ppmd8_Update2.c
+OK _Ppmd8_UpdateModel @ 1000172e0 -> _Ppmd8_UpdateModel.c
+OK _Ppmd8_EncodeSymbol @ 100019378 -> _Ppmd8_EncodeSymbol.c
+OK _RangeEnc_ShiftLow @ 100011f8c -> _RangeEnc_ShiftLow.c
+OK _RangeEnc_FlushStream @ 100012298 -> _RangeEnc_FlushStream.c
+OK _LitEnc_Encode @ 100011edc -> _LitEnc_Encode.c
+OK _LenEnc_Encode @ 100012040 -> _LenEnc_Encode.c
+OK _LzmaEnc_Init @ 10000eb40 -> _LzmaEnc_Init.c
+OK _LzmaEnc_InitPrices @ 10000ed3c -> _LzmaEnc_InitPrices.c
+OK _LzmaEnc_SetProps @ 10000e454 -> _LzmaEnc_SetProps.c
+OK _LzmaEncProps_Init @ 10000df3c -> _LzmaEncProps_Init.c
+OK _LzmaEncProps_Normalize @ 10000df78 -> _LzmaEncProps_Normalize.c
+OK _LzmaEnc_CodeOneBlock @ 10000edd0 -> _LzmaEnc_CodeOneBlock.c
+OK _Delta_Encode @ 100007914 -> _Delta_Encode.c
+OK _Bcj2Enc_Encode @ 100004830 -> _Bcj2Enc_Encode.c
+OK Update @ 1000273b4 -> Update.c
+OK Set @ 100028020 -> Set.c
+OK Set @ 100028020 -> Set.c
+OK Add @ 100048360 -> Add.c
+OK Add @ 100048360 -> Add.c
+OK Get @ 100033a78 -> Get.c
+OK Set @ 100028020 -> Set.c
+OK Set @ 100028020 -> Set.c
+OK Get @ 100033a78 -> Get.c
+
+exported 46 missing 0

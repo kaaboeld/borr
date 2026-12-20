@@ -1,0 +1,4 @@
+/* TamaTama FX data — empty asset section + save page for SQX capsule */
+
+savesection
+uint16_t 0xFFFF

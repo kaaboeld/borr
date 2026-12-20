@@ -1,0 +1,271 @@
+.page {
+  position: relative;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  min-height: 100vh;
+  text-align: center;
+}
+
+.hero img {
+  width: min(72vw, 420px);
+  max-height: 38vh;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+  border: 0;
+}
+
+.hero-name {
+  margin: 4px 0 0;
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: clamp(3.2rem, 8vw, 5.6rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+}
+
+.hero-title {
+  margin: 10px 0 0;
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: clamp(1.7rem, 3.4vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.hero-line {
+  margin: 10px 0 0;
+  max-width: none;
+  color: #444;
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.privacy {
+  max-width: 34em;
+  margin: 28px auto 0;
+  text-align: center;
+}
+
+.privacy h2 {
+  margin: 0 0 10px;
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.privacy p {
+  margin: 0;
+  color: #555;
+  font-family: Fraunces, serif;
+  font-size: 1.02rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.hero-compare {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 28px;
+  margin: 18px 0 0;
+  color: #777;
+  font-family: Fraunces, serif;
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.downloads {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 44px 0 0;
+  padding: 0;
+  background: #fff;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 220px;
+  padding: 16px 28px;
+  border: 2px solid #111;
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.btn-primary,
+.btn-primary:visited {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+  box-shadow: 0 0 0 6px rgba(17, 17, 17, 0.06), 0 10px 28px rgba(17, 17, 17, 0.16);
+}
+
+.hero-compare span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-compare em {
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.hero-compare .cmp-in em { color: #8a8a8a; }
+.hero-compare .cmp-borr em { color: #111; }
+.hero-compare .cmp-7z em { color: #2f5d50; }
+.hero-compare .cmp-zip em { color: #8a3d32; }
+
+.hero-compare b {
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.hero-compare .hero-best b {
+  font-size: 2.35rem;
+}
+
+.hero-compare .hero-best {
+  color: #111;
+}
+
+.hero-compare .hero-best em {
+  font-size: 1.02rem;
+}
+
+.split-stat {
+  background: #fff;
+  border: 0;
+  box-shadow: none;
+}
+
+.split-stat {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) 1.1fr;
+  gap: 40px;
+  align-items: end;
+  padding: 72px 40px;
+}
+
+.giant {
+  margin: 0;
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: clamp(4.4rem, 12vw, 8.4rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 0.82;
+}
+
+.split-copy h2 {
+  margin: 0 0 14px;
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.split-copy p {
+  margin: 0;
+  max-width: 22em;
+  color: #333;
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  line-height: 1.55;
+}
+
+.seal {
+  width: 100%;
+  margin: 0;
+  padding: 120px 40px 128px;
+  background: #111;
+  color: #fff;
+}
+
+.seal-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.seal h2 {
+  margin: 0 0 28px;
+  max-width: 11ch;
+  color: #fff;
+  font-family: Fraunces, serif;
+  font-size: clamp(3.6rem, 9vw, 7.2rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 0.88;
+}
+
+.seal-copy {
+  margin: 0;
+  max-width: 22em;
+  color: #f2f2f2;
+  font-family: Fraunces, serif;
+  font-size: clamp(1.25rem, 2.2vw, 1.7rem);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+@media (max-width: 860px) {
+  .page { padding: 0 24px; }
+  .hero-line {
+    max-width: 22em;
+    white-space: normal;
+  }
+  .hero-compare {
+    flex-wrap: wrap;
+    gap: 16px 22px;
+    white-space: normal;
+    max-width: 22em;
+  }
+  .downloads {
+    flex-direction: column;
+    align-items: stretch;
+    width: min(100%, 360px);
+    padding: 0;
+  }
+  .btn { min-width: 0; width: 100%; }
+  .split-stat {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 48px 24px;
+  }
+  .seal { padding: 80px 24px 88px; }
+}

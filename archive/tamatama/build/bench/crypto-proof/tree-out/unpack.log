@@ -1,0 +1,20 @@
+2026-12-18T05:37:15Z  start  borr-unpack
+2026-12-18T05:37:15Z  read  49943 байт  /Users/kaaboeld/Work/gamedev/tamatama/build/bench/crypto-proof/tree.borr
+2026-12-18T05:37:15Z  header  magic=BSE1 version=1 salt=c4f39a67416ad5cfcc813d75aab938cb nonce=c996afd2bf315cff132b7c58 cipher=49899
+2026-12-18T05:37:15Z  kdf  argon2id m=19456KiB t=2 p=1 aes-256-gcm
+2026-12-18T05:37:15Z  decrypt  ok  открыто 49883 байт рецепта
+2026-12-18T05:37:15Z  entry  photo.jpg  файл  49056 байт  mode=0644
+2026-12-18T05:37:15Z  entry  records.bin  файл  192000 байт  mode=0640
+2026-12-18T05:37:15Z  entry  run.sh  файл  22 байт  mode=0755
+2026-12-18T05:37:15Z  entry  share  каталог  mode=0750
+2026-12-18T05:37:15Z  entry  share/note.txt  файл  33 байт  mode=0640
+2026-12-18T05:37:15Z  entry  stream.bin  файл  80000 байт  mode=0600
+2026-12-18T05:37:15Z  entry  zeros.bin  файл  20000 байт  mode=0664
+2026-12-18T05:37:15Z  checksum  photo.jpg  sha256=2e98c51a69965a1392d08890d3d03a898d5a6a3d5aa1168a138e3c5c92c15fcc  anchor=match
+2026-12-18T05:37:15Z  checksum  records.bin  sha256=31154ff8acbb5d03234de346110d0e874d3353d7f7431c0c55a9b0636cd9f4fd  anchor=match
+2026-12-18T05:37:15Z  checksum  run.sh  sha256=0c91145f53a4f2f87eb02a9ffdfb5a5289b0ebab68c3e8bee97c47e2315e07ed  anchor=match
+2026-12-18T05:37:15Z  checksum  share  sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  anchor=match
+2026-12-18T05:37:15Z  checksum  share/note.txt  sha256=2a6ef0e4223b77f933d0bf6527b281471e354988093fbbb4461b93662eba327f  anchor=match
+2026-12-18T05:37:15Z  checksum  stream.bin  sha256=5588533d44c4308f3042bc1bfa72bbb64c7cd029d487c68038fa0ae7b17dea73  anchor=match
+2026-12-18T05:37:15Z  checksum  zeros.bin  sha256=28b4f41a7f3ee6d8cc87272db6e09c6d3566551fd4d18702b041a21658272a85  anchor=match
+2026-12-18T05:37:15Z  done  файлов 6

@@ -1,0 +1,77 @@
+{
+  "container": "layered-memory",
+  "replaces_git": false,
+  "hard": "canonical output of the stored layers; a repack must reproduce it",
+  "soft": "declared distance from the original input; frozen, not recomputed",
+  "files": [
+    {
+      "path": "photo.jpg",
+      "contract": "PERCEPTUAL",
+      "anchor": "hard-field",
+      "layers": [
+        "ycbcr",
+        "chroma-half",
+        "cosine-law",
+        "rice"
+      ],
+      "soft_floor_psnr": 32.43,
+      "hard_anchor": "e0fcb2dd1a4681f2cc9fbc8c4416287ea4ca5a9a2234cb6ab6ad49c899a3722f",
+      "input_hash": "2e98c51a69965a1392d08890d3d03a898d5a6a3d5aa1168a138e3c5c92c15fcc"
+    },
+    {
+      "path": "records.bin",
+      "contract": "EXACT",
+      "anchor": "hard-bytes",
+      "layers": [
+        "columns"
+      ],
+      "soft_floor_psnr": null,
+      "hard_anchor": "31154ff8acbb5d03234de346110d0e874d3353d7f7431c0c55a9b0636cd9f4fd",
+      "input_hash": "31154ff8acbb5d03234de346110d0e874d3353d7f7431c0c55a9b0636cd9f4fd"
+    },
+    {
+      "path": "run.sh",
+      "contract": "EXACT",
+      "anchor": "hard-bytes",
+      "layers": [
+        "bytes"
+      ],
+      "soft_floor_psnr": null,
+      "hard_anchor": "0c91145f53a4f2f87eb02a9ffdfb5a5289b0ebab68c3e8bee97c47e2315e07ed",
+      "input_hash": "0c91145f53a4f2f87eb02a9ffdfb5a5289b0ebab68c3e8bee97c47e2315e07ed"
+    },
+    {
+      "path": "share/note.txt",
+      "contract": "EXACT",
+      "anchor": "hard-bytes",
+      "layers": [
+        "bytes"
+      ],
+      "soft_floor_psnr": null,
+      "hard_anchor": "2a6ef0e4223b77f933d0bf6527b281471e354988093fbbb4461b93662eba327f",
+      "input_hash": "2a6ef0e4223b77f933d0bf6527b281471e354988093fbbb4461b93662eba327f"
+    },
+    {
+      "path": "stream.bin",
+      "contract": "EXACT",
+      "anchor": "hard-bytes",
+      "layers": [
+        "lcg32"
+      ],
+      "soft_floor_psnr": null,
+      "hard_anchor": "5588533d44c4308f3042bc1bfa72bbb64c7cd029d487c68038fa0ae7b17dea73",
+      "input_hash": "5588533d44c4308f3042bc1bfa72bbb64c7cd029d487c68038fa0ae7b17dea73"
+    },
+    {
+      "path": "zeros.bin",
+      "contract": "EXACT",
+      "anchor": "hard-bytes",
+      "layers": [
+        "fill"
+      ],
+      "soft_floor_psnr": null,
+      "hard_anchor": "28b4f41a7f3ee6d8cc87272db6e09c6d3566551fd4d18702b041a21658272a85",
+      "input_hash": "28b4f41a7f3ee6d8cc87272db6e09c6d3566551fd4d18702b041a21658272a85"
+    }
+  ]
+}

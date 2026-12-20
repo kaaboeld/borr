@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Rust
+borr-desktop/target/
+borr-desktop/release/borr-pack
+borr-desktop/release/borr-unpack
+borr-desktop/release/borr-crystal
+
+# Site
+site/node_modules/
+site/.nuxt/
+site/.output/
+site/.nitro/
+site/.cache/
+site/dist/
+site/public/downloads/borr-pack
+site/public/downloads/borr-unpack
+
+# Release artifacts
+dist/
+
+# Editors
+.idea/
+.fleet/
+*.swp
+
+# Env
+.env
+.env.*
+!.env.example

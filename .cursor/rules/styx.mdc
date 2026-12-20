@@ -1,0 +1,12 @@
+---
+description: Styx meaning capsule is a permanent non-disableable BORR core layer
+alwaysApply: true
+---
+
+# Стикс
+
+Стикс (`tools/styx.py`, бывший Blood Orrery и Блатура) — капсула смысла. Это постоянный неотключаемый слой ядра BORR наравне со слоями Данте. Отключение запрещено.
+
+Модуль всегда называется `styx`. Старые имена `blood_orrery`, Blood Orrery, Ablatura и Блатура не возвращать. Логику капсулы смысла не менять ради имени.
+
+Метрики архиватора: `borr-desktop/docs/BORR-METRICS.md`.

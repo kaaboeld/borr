@@ -1,0 +1,83 @@
+.app {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 28px 64px;
+}
+
+.app h1 {
+  margin: 0 0 28px;
+  font-size: clamp(2.4rem, 6vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 28px;
+}
+
+.tab {
+  appearance: none;
+  border: 2px solid #111;
+  background: #fff;
+  color: #111;
+  padding: 12px 22px;
+  font-family: Fraunces, serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: #111;
+  color: #c6f04a;
+}
+
+.panel { display: none; }
+.panel.is-on { display: block; }
+
+.app label {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.app input {
+  width: 100%;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 2px solid #111;
+  font-family: Fraunces, serif;
+  font-size: 1.05rem;
+}
+
+.go {
+  appearance: none;
+  border: 2px solid #c6f04a;
+  background: #c6f04a;
+  color: #111;
+  padding: 16px 28px;
+  font-family: Fraunces, serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.status {
+  margin: 22px 0 0;
+  color: #333;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.back,
+.back:visited {
+  display: inline-block;
+  margin-top: 36px;
+  color: #777;
+  font-size: 0.95rem;
+}

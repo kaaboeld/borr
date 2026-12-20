@@ -1,0 +1,8 @@
+2026-12-18T05:37:07Z  start  borr-unpack
+2026-12-18T05:37:07Z  read  33326 байт  /Users/kaaboeld/Work/gamedev/tamatama/build/bench/crypto-proof/empty/sealed.borr
+2026-12-18T05:37:07Z  header  magic=BSE1 version=1 salt=898666b11b83d633fb8733f90bef6a70 nonce=c8f12867e105b67957b44d9d cipher=33282
+2026-12-18T05:37:07Z  kdf  argon2id m=19456KiB t=2 p=1 aes-256-gcm
+2026-12-18T05:37:07Z  decrypt  ok  открыто 33266 байт рецепта
+2026-12-18T05:37:07Z  entry  sample.borr  файл  33972 байт  mode=0644
+2026-12-18T05:37:07Z  checksum  sample.borr  sha256=ee260eb65290a394423bbf7975488b436e4b2b1e1d127aad84c32e6e2c4a1545  anchor=match
+2026-12-18T05:37:07Z  done  файлов 1

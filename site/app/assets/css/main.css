@@ -1,0 +1,103 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  color: #111;
+  background: #fff;
+  font-family: Fraunces, serif;
+}
+
+.site-header-inner,
+.site-footer {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.site-header-inner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 28px 0;
+}
+
+.site-header .brand,
+.site-header .brand:visited {
+  margin: 0;
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-decoration: none;
+}
+
+.site-header .menu {
+  display: flex;
+  gap: 22px;
+}
+
+.site-header .menu a,
+.site-header .menu a:visited {
+  color: #111;
+  font-family: Fraunces, serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+}
+
+.site-header .menu a[aria-current="page"] {
+  box-shadow: inset 0 -2px 0 #111;
+}
+
+body.home .site-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+}
+
+body:not(.home) .site-header {
+  margin: 0 0 56px;
+}
+
+.site-footer {
+  padding: 40px 40px 48px;
+  text-align: center;
+  background: #fff;
+}
+
+.site-footer p {
+  margin: 0;
+  color: #777;
+  font-family: Fraunces, serif;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.site-footer p + p {
+  margin-top: 8px;
+}
+
+.site-footer a,
+.site-footer a:visited {
+  color: #111;
+  text-decoration: none;
+  box-shadow: inset 0 -1px 0 #111;
+}
+
+@media (max-width: 860px) {
+  .site-header-inner {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .site-footer {
+    padding: 40px 24px;
+  }
+}
