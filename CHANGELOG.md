@@ -1,25 +1,26 @@
 # Changelog
 
-Все заметные изменения BORR записываются в этот файл.
+All notable changes to BORR are recorded in this file.
 
-Формат следует [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
-Версии следуют [Semantic Versioning](https://semver.org/lang/ru/).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow [Semantic Versioning](https://semver.org/).
 
-Источник номера версии: [`VERSION`](VERSION). Тот же номер пишется в
+The version source is [`VERSION`](VERSION). The same number is written to
 `borr-desktop/Cargo.toml`.
 
 ## [Unreleased]
 
 ### Changed
 
-- Корень репозитория описывает BORR. Игра TamaTama, опыты и снятые иллюстрации сайта лежат в `archive/`.
-- Сборка бинарников идёт через `scripts/build.sh`. Релиз собирает `scripts/release.sh`.
-- Сайт вынесен в отдельный репозиторий `borr-site` для публикации на Vercel.
+- The repository root describes BORR. The TamaTama game, experiments, and retired site illustrations live in `archive/`.
+- Binary builds go through `scripts/build.sh`. Releases are built by `scripts/release.sh`.
+- The site lives in a separate `borr-site` repository for Vercel.
+- Locally, the archiver project and the site sit side by side under `Work/expo/borr`.
 
 ## [0.1.0] - 2026-12-20
 
 ### Added
 
-- Упаковщик `borr-pack` и распаковщик `borr-unpack`. Ключ обязателен.
-- Сайт: главная, документация и локальное приложение.
-- Фавикон с головой капибары.
+- `borr-pack` and `borr-unpack`. The key is required.
+- Site: landing page, documentation, and local app.
+- Favicon with the capybara head.

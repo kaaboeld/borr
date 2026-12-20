@@ -13,9 +13,6 @@ borr-desktop/release/borr-pack
 borr-desktop/release/borr-unpack
 borr-desktop/release/borr-crystal
 
-# Site lives in its own repository
-/site/
-
 # Release artifacts
 dist/
 

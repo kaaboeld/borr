@@ -24,11 +24,11 @@ cp "$TARGET_DIR/release/borr-pack" "$CRATE/release/borr-pack"
 cp "$TARGET_DIR/release/borr-unpack" "$CRATE/release/borr-unpack"
 chmod +x "$CRATE/release/borr-pack" "$CRATE/release/borr-unpack"
 
-if [ -d "$ROOT/site" ]; then
-  mkdir -p "$ROOT/site/bin"
-  cp "$CRATE/release/borr-pack" "$ROOT/site/bin/borr-pack"
-  cp "$CRATE/release/borr-unpack" "$ROOT/site/bin/borr-unpack"
-  chmod +x "$ROOT/site/bin/borr-pack" "$ROOT/site/bin/borr-unpack"
+if [ -d "$ROOT/../site" ]; then
+  mkdir -p "$ROOT/../site/bin"
+  cp "$CRATE/release/borr-pack" "$ROOT/../site/bin/borr-pack"
+  cp "$CRATE/release/borr-unpack" "$ROOT/../site/bin/borr-unpack"
+  chmod +x "$ROOT/../site/bin/borr-pack" "$ROOT/../site/bin/borr-unpack"
 fi
 
 echo "готово:"
