@@ -10,12 +10,18 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
 ### Changed
 
 - The repository root describes BORR. The TamaTama game, experiments, and retired site illustrations live in `archive/`.
 - Binary builds go through `scripts/build.sh`. Releases are built by `scripts/release.sh`.
 - The site lives in a separate `borr-site` repository for Vercel.
 - Locally, the archiver project and the site sit side by side under `Work/expo/borr`.
+
+- Record the sibling site layout and English changelog
+- Move the site into its own repository
+- Initial BORR tree
 
 ## [0.1.0] - 2026-12-20
 
