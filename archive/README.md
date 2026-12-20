@@ -1,12 +1,12 @@
 # Archive
 
-Здесь лежит то, что больше не входит в рабочий контур BORR.
+This folder holds what is no longer part of the working BORR tree.
 
-| Папка | Что внутри |
+| Folder | Contents |
 |---|---|
-| `tamatama/` | Исходная игра TamaTama для Arduboy FX-C, документы SQX, host-проверки, эмулятор и старая сборка. |
-| `experiments/` | Черновые упаковщики и картинка бенчмарка: `pipe_pack.py`, `delta_only.py`, `fresco.py`, `borr-benchmark.png`. |
-| `research/` | Разбор чужого архиватора. В продукт не входит. |
-| `site/` | Снятые иллюстрации лендинга и старый `borr.fig`. Сохранённый фон прохода лежит отдельно: `site/saved/passage/world.jpg`. |
+| `tamatama/` | Original TamaTama game for Arduboy FX-C, SQX documents, host checks, emulator, and the old build. |
+| `experiments/` | Draft packers and the benchmark image: `pipe_pack.py`, `delta_only.py`, `fresco.py`, `borr-benchmark.png`. |
+| `research/` | Notes on another archiver. Not part of the product. |
+| `site/` | Retired illustrations and the old `borr.fig`. |
 
-Рабочие пути BORR описаны в корневом [README.md](../README.md).
+Working BORR paths are described in the root [README.md](../README.md).

@@ -1,130 +1,90 @@
 # BORR
 
-BORR хранит смысл файла и пишет один запечатанный архив `.borr`.
-Ключ обязателен: без ключа архив нельзя ни собрать, ни открыть.
+BORR keeps the meaning of a file and writes one sealed archive. The key is required to pack and to open.
 
-Текущая версия: [`VERSION`](VERSION). История изменений: [`CHANGELOG.md`](CHANGELOG.md).
+## What BORR does
 
-Сайт: [creacl.co](https://creacl.co).
-Репозиторий сайта: [github.com/kaaboeld/borr-site](https://github.com/kaaboeld/borr-site).
+BORR is a procedural archiver. It stores what the content means, then seals the archive. A text file of 2.10 MB becomes 0.19 MB. On the same text, 7-zip writes 0.62 MB and ZIP writes 0.79 MB.
 
-## Структура
+Text restore keeps the meaning. The wording may change. Picture, audio, and video follow the same idea: objects, events, and relations become a compact record. Those three kinds are not yet measured against 7-zip or ZIP.
 
-```text
-VERSION                 номер версии X.Y.Z
-CHANGELOG.md            история релизов
-scripts/build.sh        сборка borr-pack и borr-unpack
-scripts/release.sh      git-релиз: версия, changelog, тег, dist/
-borr-desktop/           крейт упаковщика и распаковщика
-borr-desktop/src/       исходники ядра
-borr-desktop/release/   собранные бинарники для CLI
-borr-desktop/docs/BORR-METRICS.md
-                        таблица размеров
-tools/styx.py           Стикс, постоянный слой ядра
-archive/                снятые части проекта, в сборку не входят
-```
+## Privacy and the key
 
-Локально рядом лежит сайт:
+BORR does not know what you store. There is no back door. Nobody else gets the content.
 
-```text
-Work/expo/borr/
-  borr/                 этот проект
-  site/                 отдельный репозиторий лендинга
-```
+The key is mandatory. BORR cannot pack without a key and cannot open without a key. You hand the key to your recipient. They unpack the archive. Without the key, the archive is worthless.
 
-Стикс не отключается. Новые слои упаковки получают следующее свободное имя из «Божественной комедии».
+The sealed file uses AES-256-CTR and HMAC-SHA256. The key is derived from the password with PBKDF2-HMAC-SHA256.
 
-## Сборка
+## The passage
 
-Нужны Rust и Node.js.
+The core is named after Dante. Each layer keeps a different part of the meaning.
+
+- **Styx** is the meaning capsule. It holds the rule that restores the content.
+- **Charon** carries the stream across Styx. The tokens are the fare.
+- **Dante** is the main packing pass.
+- **Virgil** leads the significant layout.
+- **Beatrice** keeps the residual layout.
+- **Minos** judges the stream at the entrance.
+- **Canto** finds a repeated span.
+- **Terza Rima** finds a repeat by coordinate.
+- **Purgatorio** packs the leftover.
+- **Paradiso** normalizes the residual.
+- **Inferno** mixes the weights. The circles of canon run from Limbo to Violence.
+- **Malebolge** gathers the words of the text into a dictionary.
+
+## Build
+
+Rust is required.
 
 ```sh
 scripts/build.sh
 ```
 
-Скрипт собирает release-бинарники и кладёт их в `borr-desktop/release/`.
-Если рядом лежит папка `../site/`, те же файлы копируются в `../site/bin/`.
+The script builds the release binaries and places them in `borr-desktop/release/`.
 
-Проверка версии:
+## Command line
 
-```sh
-borr-desktop/release/borr-pack --version
-borr-desktop/release/borr-unpack --version
-```
+Two programs do the work. `borr-pack` only packs. `borr-unpack` only unpacks.
 
-## Командная строка
-
-`--key` обязателен.
+### Pack
 
 ```sh
-borr-desktop/release/borr-pack путь/к/файлу --key 'пароль'
-borr-desktop/release/borr-unpack файл.borr --key 'пароль'
+borr-pack <path> --key <password> [--out file.borr]
 ```
 
-Упаковщик пишет только архив. Распаковщик пишет файлы и `unpack.log`.
-Прогон останавливается через один час.
-
-## Сайт
-
-Сайт вынесен в отдельный репозиторий, чтобы его можно было опубликовать на Vercel.
+`--key` is required. The path may be a file or a folder. If you omit `--out`, BORR writes `<name>.borr` next to the source. The packer writes only the archive.
 
 ```sh
-cd ../site
-npm install
-npm run dev
+borr-pack ./notes --key "your-key"
+borr-pack ./notes --key "your-key" --out ./notes.borr
 ```
 
-Подробности: [`../site/README.md`](../site/README.md).
-
-## Версии и релизы
-
-Версия архиватора одна. Её держат `VERSION` и `borr-desktop/Cargo.toml`.
-
-Перед первым релизом нужен git-репозиторий и чистый коммит.
+### Unpack
 
 ```sh
-git init
-git add .
-git commit -m "Initial BORR tree"
+borr-unpack <file.borr> --key <password> [--out folder]
 ```
 
-Черновик следующего номера:
+`--key` is required. If you omit `--out`, BORR writes a folder named `<archive-stem>-unpacked` next to the archive. The unpacker always writes `unpack.log` in that folder.
 
 ```sh
-scripts/release.sh patch --dry-run
+borr-unpack ./notes.borr --key "your-key"
+borr-unpack ./notes.borr --key "your-key" --out ./restored
 ```
 
-Релиз:
+### Help and flags
 
 ```sh
-scripts/release.sh patch
-scripts/release.sh minor
-scripts/release.sh major
-scripts/release.sh 1.0.0
+borr-pack --help
+borr-unpack --help
 ```
 
-`scripts/release.sh`:
+Flags may be written as `--key value` or `--key=value`, and the same for `--out`. An empty key is rejected. A wrong key does not open the archive.
 
-1. поднимает версию
-2. переносит `[Unreleased]` в новую секцию `CHANGELOG.md` и дописывает коммиты с прошлого тега
-3. собирает бинарники
-4. создаёт коммит `Release X.Y.Z` и тег `vX.Y.Z`
-5. кладёт архив и `SHA256SUMS` в `dist/`
+### Result and limits
 
-Дополнительно:
-
-```sh
-scripts/release.sh patch --push      # отправить коммит и тег
-scripts/release.sh patch --github    # создать GitHub Release через gh
-```
-
-Пока в `CHANGELOG.md` есть секция `[Unreleased]`, туда пишут изменения до следующего релиза.
-
-## Замер размеров
-
-Таблица живёт в [`borr-desktop/docs/BORR-METRICS.md`](borr-desktop/docs/BORR-METRICS.md).
-Официальный мегабайт: байты / 1 000 000.
-
-## Архив
-
-Старая игра, опыты и снятые иллюстрации описаны в [`archive/README.md`](archive/README.md).
+- A successful pack prints the archive path and size.
+- A successful unpack prints the output folder, the log path, and the restored files.
+- Exit code 0 means success. Exit code 1 means the run failed. Exit code 2 means the command line was incomplete.
+- A run stops after one hour.

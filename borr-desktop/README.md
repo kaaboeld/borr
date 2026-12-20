@@ -1,40 +1,40 @@
 # BORR crate
 
-Упаковщик и распаковщик BORR.
+BORR packer and unpacker.
 
-Полное описание проекта, версии и релизов: корневой [`README.md`](../README.md).
+Full project description: root [`README.md`](../README.md).
 
-## Сборка
+## Build
 
-Из корня репозитория:
+From the repository root:
 
 ```sh
 scripts/build.sh
 ```
 
-Или только крейт:
+Or the crate only:
 
 ```sh
 cargo build --release --bin borr-pack --bin borr-unpack
 ```
 
-`package.sh` вызывает `scripts/build.sh`.
+`package.sh` calls `scripts/build.sh`.
 
-## Запуск
+## Run
 
 ```sh
-release/borr-pack путь --key 'пароль'
-release/borr-unpack архив.borr --key 'пароль'
+release/borr-pack path --key 'password'
+release/borr-unpack archive.borr --key 'password'
 release/borr-pack --version
 ```
 
-`--key` обязателен.
+`--key` is required.
 
-## Замер
+## Measurement
 
-Таблица размеров: [`docs/BORR-METRICS.md`](docs/BORR-METRICS.md).
+Size table: [`docs/BORR-METRICS.md`](docs/BORR-METRICS.md).
 
-Ручной текстовый бенч:
+Manual text bench:
 
 ```sh
 ./bench-text.sh chunk
