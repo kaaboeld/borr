@@ -15,17 +15,19 @@ scripts/build.sh
 Or the crate only:
 
 ```sh
-cargo build --release --bin borr-pack --bin borr-unpack
+cargo build --release --bin borr
 ```
+
+The official `scripts/build.sh` also builds the desktop app `BORR.app`.
 
 `package.sh` calls `scripts/build.sh`.
 
 ## Run
 
 ```sh
-release/borr-pack path --key 'password'
-release/borr-unpack archive.borr --key 'password'
-release/borr-pack --version
+release/borr pack path --key 'password'
+release/borr unpack archive.borr --key 'password'
+release/borr --version
 ```
 
 `--key` is required.

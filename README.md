@@ -35,49 +35,50 @@ The core is named after Dante. Each layer keeps a different part of the meaning.
 
 ## Build
 
-Rust is required.
+Rust is required. The desktop app also needs Swift.
 
 ```sh
 scripts/build.sh
 ```
 
-The script builds the release binaries and places them in `borr-desktop/release/`.
+The script builds the CLI binary `borr` and the desktop app `BORR.app`, then places them in `borr-desktop/release/`.
 
 ## Command line
 
-Two programs do the work. `borr-pack` only packs. `borr-unpack` only unpacks.
+One program does the work. `borr pack` packs. `borr unpack` unpacks.
 
 ### Pack
 
 ```sh
-borr-pack <path> --key <password> [--out file.borr]
+borr pack <path> --key <password> [--out file.borr]
 ```
 
 `--key` is required. The path may be a file or a folder. If you omit `--out`, BORR writes `<name>.borr` next to the source. The packer writes only the archive.
 
 ```sh
-borr-pack ./notes --key "your-key"
-borr-pack ./notes --key "your-key" --out ./notes.borr
+borr pack ./notes --key "your-key"
+borr pack ./notes --key "your-key" --out ./notes.borr
 ```
 
 ### Unpack
 
 ```sh
-borr-unpack <file.borr> --key <password> [--out folder]
+borr unpack <file.borr> --key <password> [--out folder]
 ```
 
 `--key` is required. If you omit `--out`, BORR writes a folder named `<archive-stem>-unpacked` next to the archive. The unpacker always writes `unpack.log` in that folder.
 
 ```sh
-borr-unpack ./notes.borr --key "your-key"
-borr-unpack ./notes.borr --key "your-key" --out ./restored
+borr unpack ./notes.borr --key "your-key"
+borr unpack ./notes.borr --key "your-key" --out ./restored
 ```
 
 ### Help and flags
 
 ```sh
-borr-pack --help
-borr-unpack --help
+borr --help
+borr pack --help
+borr unpack --help
 ```
 
 Flags may be written as `--key value` or `--key=value`, and the same for `--out`. An empty key is rejected. A wrong key does not open the archive.

@@ -27,7 +27,7 @@ scripts/release.sh <patch|minor|major|X.Y.Z> [--dry-run] [--push] [--github]
 Собирает git-релиз:
   1. поднимает VERSION и Cargo.toml
   2. переносит Unreleased в CHANGELOG.md и дописывает коммиты с прошлого тега
-  3. собирает borr-pack и borr-unpack
+  3. собирает CLI borr и десктоп-приложение BORR.app
   4. создаёт коммит и тег vX.Y.Z
   5. кладёт архив и SHA256SUMS в dist/
 EOF
@@ -222,19 +222,21 @@ path.write_text(text, encoding="utf-8")
 PY
 
 DIST="$ROOT/dist"
-STAGE="$DIST/borr-$NEXT"
-ARCHIVE="$DIST/borr-$NEXT-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m).tar.gz"
-rm -rf "$STAGE"
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m)
+CLI_ARCHIVE="$DIST/borr-cli-$NEXT-$OS-$ARCH.tar.gz"
+DESKTOP_ARCHIVE="$DIST/borr-desktop-$NEXT-$OS-$ARCH.zip"
+STAGE="$DIST/borr-cli-$NEXT"
+rm -rf "$STAGE" "$DIST/BORR.app"
 mkdir -p "$STAGE"
-cp "$ROOT/borr-desktop/release/borr-pack" "$STAGE/borr-pack"
-cp "$ROOT/borr-desktop/release/borr-unpack" "$STAGE/borr-unpack"
-cp "$ROOT/README.md" "$STAGE/README.md"
-cp "$ROOT/CHANGELOG.md" "$STAGE/CHANGELOG.md"
-cp "$ROOT/VERSION" "$STAGE/VERSION"
-tar -C "$DIST" -czf "$ARCHIVE" "borr-$NEXT"
+cp "$ROOT/borr-desktop/release/borr" "$STAGE/borr"
+tar -C "$STAGE" -czf "$CLI_ARCHIVE" borr
+cp -R "$ROOT/borr-desktop/release/BORR.app" "$DIST/BORR.app"
+ditto -c -k --keepParent "$DIST/BORR.app" "$DESKTOP_ARCHIVE"
+rm -rf "$DIST/BORR.app" "$STAGE"
 (
   cd "$DIST"
-  shasum -a 256 "$(basename "$ARCHIVE")" > SHA256SUMS
+  shasum -a 256 "$(basename "$CLI_ARCHIVE")" "$(basename "$DESKTOP_ARCHIVE")" > SHA256SUMS
 )
 
 git -C "$ROOT" add VERSION CHANGELOG.md borr-desktop/Cargo.toml borr-desktop/Cargo.lock
@@ -263,10 +265,11 @@ match = re.search(rf"(?ms)^## \[{re.escape(ver)}\].*?(?=^## \[|\Z)", text)
 print(match.group(0).strip() if match else f"BORR {ver}")
 PY
 )
-  gh release create "$TAG" "$ARCHIVE" "$DIST/SHA256SUMS" --title "BORR $NEXT" --notes "$NOTES"
+  gh release create "$TAG" "$CLI_ARCHIVE" "$DESKTOP_ARCHIVE" "$DIST/SHA256SUMS" --title "BORR $NEXT" --notes "$NOTES"
 fi
 
 echo "релиз $NEXT готов"
 echo "  тег: $TAG"
-echo "  архив: $ARCHIVE"
+echo "  CLI: $CLI_ARCHIVE"
+echo "  desktop: $DESKTOP_ARCHIVE"
 echo "  суммы: $DIST/SHA256SUMS"

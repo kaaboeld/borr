@@ -9,9 +9,11 @@ __pycache__/
 
 # Rust
 borr-desktop/target/
+borr-desktop/release/borr
 borr-desktop/release/borr-pack
 borr-desktop/release/borr-unpack
 borr-desktop/release/borr-crystal
+borr-desktop/release/BORR.app
 
 # Release artifacts
 dist/

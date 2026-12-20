@@ -12,11 +12,10 @@ CHUNK=${CHUNK:-/tmp/text-chunk/freq-2mb}
 TEXT=${TEXT:-/tmp/corpora/silesia/dickens}
 OUT=${OUT:-/tmp/text-bench-fast}
 KEY=${KEY:-textbench}
-PACK=$ROOT/release/borr-pack
-UNPACK=$ROOT/release/borr-unpack
+BORR=$ROOT/release/borr
 JOBS=${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 
-if [ ! -x "$PACK" ] || [ ! -x "$UNPACK" ]; then
+if [ ! -x "$BORR" ]; then
   echo "сначала: scripts/build.sh" >&2
   exit 2
 fi
@@ -30,11 +29,11 @@ pack_one() {
     exit 2
   fi
   rm -f "$dest"
-  timeout 3600s "$PACK" "$src" --key "$KEY" --out "$dest"
+  timeout 3600s "$BORR" pack "$src" --key "$KEY" --out "$dest"
   restored="$OUT/$name-out"
   rm -rf "$restored"
   mkdir -p "$restored"
-  timeout 3600s "$UNPACK" "$dest" --key "$KEY" --out "$restored" >/dev/null
+  timeout 3600s "$BORR" unpack "$dest" --key "$KEY" --out "$restored" >/dev/null
   if cmp -s "$src" "$restored/$name"; then
     echo "$name raw=$(wc -c < "$src" | tr -d ' ') borr=$(wc -c < "$dest" | tr -d ' ') roundtrip_ok"
   else

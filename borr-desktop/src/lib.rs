@@ -78,13 +78,49 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
     disk::unpack_path(archive, dest, password)
 }
 
+pub fn borr_cli(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        eprintln!("нужны аргументы: borr pack <путь> --key <пароль>");
+        eprintln!("или: borr unpack <файл.borr> --key <пароль>");
+        return ExitCode::from(2);
+    }
+    match args[0].as_str() {
+        "--help" | "-h" => {
+            println!("{BORR_HELP}");
+            ExitCode::SUCCESS
+        }
+        "--version" | "-V" => {
+            println!("borr {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        "pack" => {
+            if args.len() == 1 {
+                eprintln!("нужны аргументы: borr pack <путь> --key <пароль>");
+                return ExitCode::from(2);
+            }
+            pack_cli(&args[1..])
+        }
+        "unpack" => {
+            if args.len() == 1 {
+                eprintln!("нужны аргументы: borr unpack <файл.borr> --key <пароль>");
+                return ExitCode::from(2);
+            }
+            unpack_cli(&args[1..])
+        }
+        other => {
+            eprintln!("неизвестная команда {other}\n{BORR_HELP}");
+            ExitCode::from(2)
+        }
+    }
+}
+
 pub fn pack_cli(args: &[String]) -> ExitCode {
     if wants_help(args) {
         println!("{PACK_HELP}");
         return ExitCode::SUCCESS;
     }
     if wants_version(args) {
-        println!("borr-pack {}", env!("CARGO_PKG_VERSION"));
+        println!("borr {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     match parse_pack(args) {
@@ -123,7 +159,7 @@ pub fn unpack_cli(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if wants_version(args) {
-        println!("borr-unpack {}", env!("CARGO_PKG_VERSION"));
+        println!("borr {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     match parse_unpack(args) {
@@ -238,14 +274,21 @@ fn default_dest(archive: &Path) -> PathBuf {
     }
 }
 
+const BORR_HELP: &str = "\
+borr pack <путь> --key <пароль> [--out файл.borr]
+borr unpack <файл.borr> --key <пароль> [--out папка]
+
+--key обязателен. pack пишет только архив .borr. unpack создаёт unpack.log.
+--help и --version печатают справку и номер версии.";
+
 const PACK_HELP: &str = "\
-borr-pack <путь> --key <пароль> [--out файл.borr]
+borr pack <путь> --key <пароль> [--out файл.borr]
 
 --key обязателен. На диск пишется только архив .borr.
 --help и --version печатают справку и номер версии.";
 
 const UNPACK_HELP: &str = "\
-borr-unpack <файл.borr> --key <пароль> [--out папка]
+borr unpack <файл.borr> --key <пароль> [--out папка]
 
 --key обязателен. В папке результата создаётся unpack.log.
 --help и --version печатают справку и номер версии.";
