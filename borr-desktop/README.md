@@ -25,12 +25,12 @@ The official `scripts/build.sh` also builds the desktop app `BORR.app`.
 ## Run
 
 ```sh
-release/borr pack path --key 'password'
-release/borr unpack archive.borr --key 'password'
+release/borr pack path
+release/borr unpack archive.borr --key 'key'
 release/borr --version
 ```
 
-`--key` is required.
+`pack` makes a new key and prints it once. Pass `--key` to use your own. `unpack` requires `--key`.
 
 ## Measurement
 

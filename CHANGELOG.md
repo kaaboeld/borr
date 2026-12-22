@@ -10,6 +10,16 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+### Changed
+
+- The app makes a new random key for every archive and shows it once, after packing. The key is no longer typed as a password. Older archives still open with their passwords.
+- `borr pack` without `--key` makes a new random key and prints it once. `--key` still sets your own key.
+- The app saves to a folder that you choose, and never replaces an existing archive or folder.
+
+### Fixed
+
+- Copy and paste shortcuts work in the app.
+
 ## [0.1.2] - 2026-12-20
 
 ### Changed

@@ -50,12 +50,13 @@ One program does the work. `borr pack` packs. `borr unpack` unpacks.
 ### Pack
 
 ```sh
-borr pack <path> --key <password> [--out file.borr]
+borr pack <path> [--key <password>] [--out file.borr]
 ```
 
-`--key` is required. The path may be a file or a folder. If you omit `--out`, BORR writes `<name>.borr` next to the source. The packer writes only the archive.
+Without `--key`, BORR makes a new random key and prints it once, after packing. It does not keep the key. With `--key`, BORR uses your own. The path may be a file or a folder. If you omit `--out`, BORR writes `<name>.borr` next to the source. The packer writes only the archive.
 
 ```sh
+borr pack ./notes
 borr pack ./notes --key "your-key"
 borr pack ./notes --key "your-key" --out ./notes.borr
 ```

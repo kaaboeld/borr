@@ -15,6 +15,7 @@ mod disk;
 mod seal;
 mod sha256;
 pub mod crystal;
+mod key;
 mod sheet;
 mod tree;
 mod sense;
@@ -87,7 +88,7 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
 
 pub fn borr_cli(args: &[String]) -> ExitCode {
     if args.is_empty() {
-        eprintln!("нужны аргументы: borr pack <путь> --key <пароль>");
+        eprintln!("нужны аргументы: borr pack <путь> [--key <пароль>]");
         eprintln!("или: borr unpack <файл.borr> --key <пароль>");
         return ExitCode::from(2);
     }
@@ -102,7 +103,7 @@ pub fn borr_cli(args: &[String]) -> ExitCode {
         }
         "pack" => {
             if args.len() == 1 {
-                eprintln!("нужны аргументы: borr pack <путь> --key <пароль>");
+                eprintln!("нужны аргументы: borr pack <путь> [--key <пароль>]");
                 return ExitCode::from(2);
             }
             pack_cli(&args[1..])
@@ -139,6 +140,10 @@ pub fn pack_cli(args: &[String]) -> ExitCode {
                 Ok(Ok(report)) => {
                     for line in report.lines {
                         println!("{line}");
+                    }
+                    if job.key_is_new {
+                        println!("ключ: {}", job.key);
+                        println!("BORR не хранит ключ и больше его не покажет. Без него архив не открыть.");
                     }
                     codec::dump_fn_timers();
                     ExitCode::SUCCESS
@@ -201,6 +206,7 @@ struct PackJob {
     input: PathBuf,
     output: PathBuf,
     key: String,
+    key_is_new: bool,
     video: u8,
     text_progressive: bool,
 }
@@ -242,9 +248,14 @@ fn parse_pack(args: &[String]) -> Result<PackJob, String> {
         }
     }
     let input = input.ok_or_else(|| format!("нужен путь\n{PACK_HELP}"))?;
-    let key = key.filter(|value| !value.is_empty()).ok_or_else(|| format!("нужен --key\n{PACK_HELP}"))?;
+    let key_is_new = key.is_none();
+    let key = match key {
+        Some(value) if value.is_empty() => return Err(format!("ключ в --key пустой\n{PACK_HELP}")),
+        Some(value) => value,
+        None => key::generate().map_err(|err| format!("не удалось создать ключ: {err}"))?,
+    };
     let output = output.unwrap_or_else(|| default_archive(&input));
-    Ok(PackJob { input, output, key, video, text_progressive })
+    Ok(PackJob { input, output, key, key_is_new, video, text_progressive })
 }
 
 fn parse_text(value: &str) -> Result<bool, String> {
@@ -310,18 +321,19 @@ fn default_dest(archive: &Path) -> PathBuf {
 }
 
 const BORR_HELP: &str = "\
-borr pack <путь> --key <пароль> [--out файл.borr] [--video original|1-9] [--text progressive|asis]
+borr pack <путь> [--key <пароль>] [--out файл.borr] [--video original|1-9] [--text progressive|asis]
 borr unpack <файл.borr> --key <пароль> [--out папка]
 
---key обязателен. pack пишет только архив .borr. unpack создаёт unpack.log.
+Без --key команда pack создаёт новый ключ и показывает его один раз. Для unpack --key обязателен.
+pack пишет только архив .borr. unpack создаёт unpack.log.
 --video original оставляет исходное видео. 1 слабее сжимает, 9 сильнее.
 --text progressive сжимает смысл текста и стоит по умолчанию. --text asis хранит текст как есть.
 --help и --version печатают справку и номер версии.";
 
 const PACK_HELP: &str = "\
-borr pack <путь> --key <пароль> [--out файл.borr] [--video original|1-9] [--text progressive|asis]
+borr pack <путь> [--key <пароль>] [--out файл.borr] [--video original|1-9] [--text progressive|asis]
 
---key обязателен. На диск пишется только архив .borr.
+Без --key создаётся новый ключ и показывается один раз. На диск пишется только архив .borr.
 --video original оставляет исходное видео. 1 слабее сжимает, 9 сильнее.
 --text progressive сжимает смысл текста и стоит по умолчанию. --text asis хранит текст как есть.
 --help и --version печатают справку и номер версии.";

@@ -1,22 +1,56 @@
 import AppKit
 import UniformTypeIdentifiers
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+/// Keys are made here, never typed: 160 random bits as eight groups of four.
+/// The alphabet has no I, L, O, or U, so a key can be read aloud.
+enum ArchiveKey {
+    private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    static func generate() -> String {
+        var random = SystemRandomNumberGenerator()
+        return (0..<8).map { _ in
+            String((0..<4).map { _ in alphabet.randomElement(using: &random)! })
+        }.joined(separator: "-")
+    }
+
+    /// Forgives case and stray spaces in a generated key. Any other key,
+    /// such as a password from an older archive, is passed on as typed.
+    static func normalize(_ typed: String) -> String {
+        let candidate = typed.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let groups = candidate.split(separator: "-", omittingEmptySubsequences: false)
+        let generated = groups.count == 8 && groups.allSatisfy { group in
+            group.count == 4 && group.allSatisfy(alphabet.contains)
+        }
+        return generated ? candidate : typed
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow!
     private let mode = NSSegmentedControl(labels: ["Pack", "Unpack"], trackingMode: .selectOne, target: nil, action: nil)
     private let pathField = NSTextField(string: "")
-    private let keyField = NSSecureTextField(string: "")
-    private let outField = NSTextField(string: "")
+    private let keyField = NSTextField(string: "")
+    private let folderField = NSTextField(string: "")
     private let video = NSSlider(value: 0, minValue: 0, maxValue: 9, target: nil, action: nil)
     private let videoValue = NSTextField(labelWithString: "Original — keep the source video")
     private let textCheck = NSButton(checkboxWithTitle: "Progressive — compress the meaning", target: nil, action: nil)
-    private let status = NSTextField(wrappingLabelWithString: "Choose a file or folder, enter the key, then pack.")
+    private let status = NSTextField(wrappingLabelWithString: "")
     private let runButton = NSButton(title: "Pack", target: nil, action: nil)
+    private let sealedKey = NSTextField(labelWithString: "")
+    private let sealedPath = NSTextField(wrappingLabelWithString: "")
+    private let copyButton = NSButton(title: "Copy key", target: nil, action: nil)
     private var pathLabel: NSTextField!
-    private var outLabel: NSTextField!
+    private var folderLabel: NSTextField!
+    private var keyRow: NSStackView!
     private var videoRow: NSStackView!
     private var textRow: NSStackView!
     private let grid = NSStackView()
+    private let result = NSStackView()
+    private var process: Process?
+    private var archive: URL?
+    private var keyCopied = false
+    /// The 0.1.2 engine has no video and text options.
+    private lazy var hasMeaningOptions = engineHelp().contains("--video")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -29,6 +63,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        confirmKeyIsSaved() ? .terminateNow : .terminateCancel
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // An archive finished after this point would have a key nobody saw.
+        process?.terminate()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        confirmKeyIsSaved()
+    }
+
     private func buildMenu() {
         let menu = NSMenu()
         let appItem = NSMenuItem()
@@ -36,6 +83,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Quit BORR", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
+
+        // Without an Edit menu, copy and paste shortcuts do nothing.
+        let editItem = NSMenuItem()
+        menu.addItem(editItem)
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
         NSApp.mainMenu = menu
     }
 
@@ -47,15 +104,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer: false
         )
         window.title = "BORR"
+        window.delegate = self
         window.center()
 
         mode.selectedSegment = 0
         mode.target = self
         mode.action = #selector(modeChanged)
 
-        pathField.placeholderString = "File or folder to pack"
-        keyField.placeholderString = "Key"
-        outField.placeholderString = "Optional output path"
+        keyField.placeholderString = "Paste the key you were given"
+        keyField.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         video.numberOfTickMarks = 10
         video.allowsTickMarkValuesOnly = true
         video.tickMarkPosition = .below
@@ -73,22 +130,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runButton.action = #selector(runJob)
         runButton.keyEquivalent = "\r"
 
+        let chooseOut = NSButton(title: "Choose…", target: self, action: #selector(chooseFolder))
+
         let pathRow = row(pathField, choose)
+        let folderRow = row(folderField, chooseOut)
         let videoBlock = NSStackView(views: [video, videoValue])
         videoBlock.orientation = .vertical
         videoBlock.alignment = .leading
         videoBlock.spacing = 4
         let pathBlock = labeled("Path", pathRow)
         pathLabel = pathBlock.views.first as? NSTextField
-        let outBlock = labeled("Out", outField)
-        outLabel = outBlock.views.first as? NSTextField
+        let folderBlock = labeled("Save to", folderRow)
+        folderLabel = folderBlock.views.first as? NSTextField
+        keyRow = labeled("Key", keyField)
         videoRow = labeled("Video", videoBlock)
         textRow = labeled("Text", textCheck)
         grid.setViews([
             labeled("Mode", mode),
             pathBlock,
-            labeled("Key", keyField),
-            outBlock,
+            keyRow,
+            folderBlock,
             videoRow,
             textRow,
             runButton,
@@ -99,29 +160,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         grid.spacing = 12
         grid.translatesAutoresizingMaskIntoConstraints = false
 
+        buildResult()
+
         let content = NSView()
         content.addSubview(grid)
+        content.addSubview(result)
         window.contentView = content
         NSLayoutConstraint.activate([
             grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
             grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
             grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
+            result.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            result.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            result.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
             pathRow.widthAnchor.constraint(equalTo: grid.widthAnchor),
             pathField.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
             keyField.widthAnchor.constraint(equalTo: grid.widthAnchor),
-            outField.widthAnchor.constraint(equalTo: grid.widthAnchor),
+            folderRow.widthAnchor.constraint(equalTo: grid.widthAnchor),
             videoBlock.widthAnchor.constraint(equalTo: grid.widthAnchor),
             video.widthAnchor.constraint(equalTo: videoBlock.widthAnchor),
             status.widthAnchor.constraint(equalTo: grid.widthAnchor),
         ])
-        fitWindow()
+        modeChanged()
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// What the window shows once an archive is ready. The key appears only here.
+    private func buildResult() {
+        let title = NSTextField(labelWithString: "Sealed. This is the key.")
+        title.font = .boldSystemFont(ofSize: 17)
+        sealedKey.font = .monospacedSystemFont(ofSize: 17, weight: .semibold)
+        sealedKey.isSelectable = true
+        sealedKey.setAccessibilityLabel("Key")
+        let warning = NSTextField(wrappingLabelWithString: "It is shown once, and BORR does not keep it. Without this key nobody can open the archive, not even you. Save it before you close this window.")
+        warning.preferredMaxLayoutWidth = 512
+        sealedPath.preferredMaxLayoutWidth = 512
+        sealedPath.textColor = .secondaryLabelColor
+        copyButton.target = self
+        copyButton.action = #selector(copyKey)
+        copyButton.keyEquivalent = "\r"
+        let buttons = NSStackView(views: [
+            copyButton,
+            NSButton(title: "Show in Finder", target: self, action: #selector(showArchive)),
+            NSButton(title: "Done", target: self, action: #selector(finishResult)),
+        ])
+        buttons.spacing = 8
+        result.setViews([title, sealedKey, warning, sealedPath, buttons], in: .leading)
+        result.orientation = .vertical
+        result.alignment = .leading
+        result.spacing = 14
+        result.translatesAutoresizingMaskIntoConstraints = false
+        result.isHidden = true
+    }
+
     private func fitWindow() {
-        grid.layoutSubtreeIfNeeded()
-        let height = ceil(grid.fittingSize.height) + 48
+        let visible = result.isHidden ? grid : result
+        visible.layoutSubtreeIfNeeded()
+        let height = ceil(visible.fittingSize.height) + 48
         window.setContentSize(NSSize(width: 560, height: height))
     }
 
@@ -144,16 +239,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func modeChanged() {
         let packing = mode.selectedSegment == 0
-        pathLabel.stringValue = packing ? "Path" : "Archive"
-        outLabel.stringValue = packing ? "Out" : "Folder"
-        pathField.placeholderString = packing ? "File or folder to pack" : "Archive .borr"
-        outField.placeholderString = packing ? "Optional .borr path" : "Optional output folder"
-        videoRow.isHidden = !packing
-        textRow.isHidden = !packing
+        pathLabel.stringValue = packing ? "File or folder" : "Archive"
+        folderLabel.stringValue = packing ? "Save to" : "Unpack to"
+        pathField.placeholderString = packing ? "What to pack" : "A .borr file"
+        folderField.placeholderString = packing ? "Next to the source" : "Next to the archive"
+        pathField.stringValue = ""
+        folderField.stringValue = ""
+        keyField.stringValue = ""
+        keyRow.isHidden = packing
+        videoRow.isHidden = !packing || !hasMeaningOptions
+        textRow.isHidden = !packing || !hasMeaningOptions
         runButton.title = packing ? "Pack" : "Unpack"
         status.stringValue = packing
-            ? "Choose a file or folder, enter the key, then pack."
-            : "Choose a .borr archive, enter the key, then unpack."
+            ? "BORR makes a new key for every archive and shows it when the archive is ready."
+            : "Choose an archive and paste its key."
         fitWindow()
     }
 
@@ -184,65 +283,178 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if panel.runModal() == .OK, let url = panel.url {
             pathField.stringValue = url.path
+            folderField.stringValue = url.deletingLastPathComponent().path
+        }
+    }
+
+    @objc private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        if !folderField.stringValue.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: folderField.stringValue)
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            folderField.stringValue = url.path
         }
     }
 
     @objc private func runJob() {
+        let packing = mode.selectedSegment == 0
         let path = pathField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = keyField.stringValue
-        let out = outField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let folder = folderField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if path.isEmpty {
-            status.stringValue = "Choose a path first."
+            status.stringValue = packing ? "Choose a file or a folder first." : "Choose an archive first."
             return
         }
+        let source = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            status.stringValue = "There is nothing at this path."
+            return
+        }
+        let target = folder.isEmpty ? source.deletingLastPathComponent() : URL(fileURLWithPath: folder)
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isFolder), isFolder.boolValue else {
+            status.stringValue = "Choose an existing folder for the result."
+            return
+        }
+        let key = packing ? ArchiveKey.generate() : ArchiveKey.normalize(keyField.stringValue)
         if key.isEmpty {
-            status.stringValue = "The key is required."
-            return
-        }
-        guard let cli = Bundle.main.url(forResource: "borr", withExtension: nil) else {
-            status.stringValue = "The borr CLI is missing from the app."
+            status.stringValue = "Paste the key first."
             return
         }
 
-        var args = [mode.selectedSegment == 0 ? "pack" : "unpack", path, "--key", key]
-        if mode.selectedSegment == 0 {
+        let output = packing
+            ? freeURL(in: target, name: source.lastPathComponent, suffix: ".borr")
+            : freeURL(in: target, name: source.deletingPathExtension().lastPathComponent + "-unpacked", suffix: "")
+        var args = [packing ? "pack" : "unpack", source.path, "--key", key, "--out", output.path]
+        if packing && hasMeaningOptions {
             let choice = Int(video.doubleValue.rounded())
             args.append(contentsOf: ["--video", choice == 0 ? "original" : String(choice)])
             args.append(contentsOf: ["--text", textCheck.state == .on ? "progressive" : "asis"])
         }
-        if !out.isEmpty {
-            args.append(contentsOf: ["--out", out])
-        }
 
-        runButton.isEnabled = false
-        status.stringValue = "Working…"
+        setControls(enabled: false)
+        status.stringValue = "Working… Large files can take several minutes."
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = cli
-            process.arguments = args
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                DispatchQueue.main.async {
-                    self.runButton.isEnabled = true
-                    if process.terminationStatus == 0 {
-                        self.status.stringValue = text.isEmpty ? "Done." : text
-                    } else {
-                        self.status.stringValue = text.isEmpty ? "The run failed." : text
-                    }
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    self.runButton.isEnabled = true
-                    self.status.stringValue = error.localizedDescription
+            let (succeeded, text) = self.runEngine(args)
+            DispatchQueue.main.async {
+                self.setControls(enabled: true)
+                if succeeded && packing {
+                    self.showResult(key: key, archive: output)
+                } else if succeeded {
+                    self.keyField.stringValue = ""
+                    self.status.stringValue = "Unpacked to \(output.path)"
+                    self.fitWindow()
+                    NSWorkspace.shared.activateFileViewerSelecting([output])
+                } else {
+                    if !packing { self.removeFailedOutput(output) }
+                    self.status.stringValue = text.contains("неверный ключ")
+                        ? "This key does not open the archive."
+                        : (text.isEmpty ? "The run failed." : text)
                 }
             }
         }
+    }
+
+    private func runEngine(_ args: [String]) -> (Bool, String) {
+        guard let cli = Bundle.main.url(forResource: "borr", withExtension: nil) else {
+            return (false, "The borr CLI is missing from the app.")
+        }
+        let process = Process()
+        process.executableURL = cli
+        process.arguments = args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do {
+            try process.run()
+        } catch {
+            return (false, error.localizedDescription)
+        }
+        self.process = process
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        self.process = nil
+        let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return (process.terminationStatus == 0, text)
+    }
+
+    private func engineHelp() -> String {
+        runEngine(["pack", "--help"]).1
+    }
+
+    /// The engine overwrites. A replaced archive would take its key with it,
+    /// so every run gets a name that is not taken.
+    private func freeURL(in folder: URL, name: String, suffix: String) -> URL {
+        var url = folder.appendingPathComponent(name + suffix)
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("\(name) \(number)\(suffix)")
+            number += 1
+        }
+        return url
+    }
+
+    /// After a wrong key the engine leaves a new folder with only its log.
+    private func removeFailedOutput(_ folder: URL) {
+        let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+        if names == ["unpack.log"] {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    private func setControls(enabled: Bool) {
+        for control in [mode, pathField, folderField, keyField, video, textCheck, runButton] as [NSControl] {
+            control.isEnabled = enabled
+        }
+    }
+
+    private func showResult(key: String, archive: URL) {
+        self.archive = archive
+        keyCopied = false
+        sealedKey.stringValue = key
+        sealedPath.stringValue = archive.path
+        copyButton.title = "Copy key"
+        runButton.keyEquivalent = ""
+        grid.isHidden = true
+        result.isHidden = false
+        fitWindow()
+    }
+
+    @objc private func copyKey() {
+        NSPasteboard.general.clearContents()
+        keyCopied = NSPasteboard.general.setString(sealedKey.stringValue, forType: .string)
+        copyButton.title = keyCopied ? "Copied" : "Copy key"
+    }
+
+    @objc private func showArchive() {
+        if let archive { NSWorkspace.shared.activateFileViewerSelecting([archive]) }
+    }
+
+    @objc private func finishResult() {
+        guard confirmKeyIsSaved() else { return }
+        sealedKey.stringValue = ""
+        archive = nil
+        result.isHidden = true
+        grid.isHidden = false
+        runButton.keyEquivalent = "\r"
+        modeChanged()
+    }
+
+    private func confirmKeyIsSaved() -> Bool {
+        if sealedKey.stringValue.isEmpty || keyCopied { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "You have not copied the key."
+        alert.informativeText = "It will not be shown again. Without it the archive cannot be opened."
+        alert.addButton(withTitle: "Go back")
+        alert.addButton(withTitle: "I saved it another way")
+        if alert.runModal() == .alertFirstButtonReturn { return false }
+        keyCopied = true
+        return true
     }
 }
 
