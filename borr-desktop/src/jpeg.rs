@@ -28,6 +28,16 @@ pub fn pack(data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+pub fn decode_pixels(data: &[u8]) -> Option<(u32, u32, u8, Vec<u8>)> {
+    let parsed = parse(data)?;
+    let frame = decode_frame(&parsed)?;
+    frame_to_pixels(&parsed, &frame)
+}
+
+pub fn encode_rgb(pixels: &[u8], width: u16, height: u16, channels: u8, quality: u8) -> Option<Vec<u8>> {
+    encode_baseline(pixels, width, height, channels, quality)
+}
+
 pub fn open(body: &[u8]) -> Option<Vec<u8>> {
     if body.len() < 4 || body[0] != MODE || body[1] != TAG {
         return None;
@@ -898,6 +908,477 @@ impl<'a> BitIn<'a> {
     fn finish(&self) -> Option<()> {
         (self.i == self.data.len()).then_some(())
     }
+}
+
+const ZIGZAG: [usize; 64] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52,
+    45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+];
+
+fn frame_to_pixels(parsed: &Parsed, frame: &Frame) -> Option<(u32, u32, u8, Vec<u8>)> {
+    let mut planes = Vec::new();
+    let hmax = frame.comps.iter().map(|c| c.h).max()?;
+    let vmax = frame.comps.iter().map(|c| c.v).max()?;
+    for comp in &frame.comps {
+        let table = parsed.quant.iter().find(|q| q.id == comp.q)?;
+        if table.values.len() < 64 {
+            return None;
+        }
+        let pw = frame.mcux * comp.h * 8;
+        let ph = frame.mcuy * comp.v * 8;
+        let mut plane = vec![0u8; pw * ph];
+        for by in 0..frame.mcuy * comp.v {
+            for bx in 0..frame.mcux * comp.h {
+                let bi = by * (frame.mcux * comp.h) + bx;
+                let block = comp.blocks.get(bi)?;
+                let mut spatial = [0f32; 64];
+                let mut zz = [0f32; 64];
+                for k in 0..64 {
+                    zz[k] = block[k] as f32 * table.values[k] as f32;
+                }
+                for k in 0..64 {
+                    spatial[ZIGZAG[k]] = zz[k];
+                }
+                let idct = idct8(&spatial);
+                for y in 0..8 {
+                    for x in 0..8 {
+                        let v = (idct[y * 8 + x] + 128.0).round().clamp(0.0, 255.0) as u8;
+                        plane[(by * 8 + y) * pw + bx * 8 + x] = v;
+                    }
+                }
+            }
+        }
+        let cw = (frame.width * comp.h + hmax - 1) / hmax;
+        let ch = (frame.height * comp.v + vmax - 1) / vmax;
+        planes.push((comp.h, comp.v, pw, plane, cw, ch));
+    }
+    let width = frame.width;
+    let height = frame.height;
+    if planes.len() == 1 {
+        let (_, _, pw, plane, _, _) = &planes[0];
+        let mut pixels = vec![0u8; width * height];
+        for y in 0..height {
+            pixels[y * width..(y + 1) * width].copy_from_slice(&plane[y * pw..y * pw + width]);
+        }
+        return Some((width as u32, height as u32, 1, pixels));
+    }
+    if planes.len() < 3 {
+        return None;
+    }
+    let mut pixels = vec![0u8; width * height * 3];
+    for y in 0..height {
+        for x in 0..width {
+            let yv = sample_plane(&planes[0], x, y, hmax, vmax) as f32;
+            let cb = sample_plane(&planes[1], x, y, hmax, vmax) as f32 - 128.0;
+            let cr = sample_plane(&planes[2], x, y, hmax, vmax) as f32 - 128.0;
+            let r = (yv + 1.402 * cr).round().clamp(0.0, 255.0) as u8;
+            let g = (yv - 0.344136 * cb - 0.714136 * cr).round().clamp(0.0, 255.0) as u8;
+            let b = (yv + 1.772 * cb).round().clamp(0.0, 255.0) as u8;
+            let i = (y * width + x) * 3;
+            pixels[i] = r;
+            pixels[i + 1] = g;
+            pixels[i + 2] = b;
+        }
+    }
+    Some((width as u32, height as u32, 3, pixels))
+}
+
+fn sample_plane(plane: &(usize, usize, usize, Vec<u8>, usize, usize), x: usize, y: usize, hmax: usize, vmax: usize) -> u8 {
+    let (h, v, pw, data, cw, ch) = plane;
+    let sx = (x * h / hmax).min(cw.saturating_sub(1));
+    let sy = (y * v / vmax).min(ch.saturating_sub(1));
+    data[sy * pw + sx]
+}
+
+fn idct8(coeff: &[f32; 64]) -> [f32; 64] {
+    let mut m = [0f32; 64];
+    for k in 0..8 {
+        for n in 0..8 {
+            let scale = if k == 0 { (1.0f32 / 8.0).sqrt() } else { (2.0f32 / 8.0).sqrt() };
+            m[k * 8 + n] = scale * ((std::f32::consts::PI * (2 * n + 1) as f32 * k as f32) / 16.0).cos();
+        }
+    }
+    let mut tmp = [0f32; 64];
+    let mut out = [0f32; 64];
+    for y in 0..8 {
+        for x in 0..8 {
+            let mut sum = 0f32;
+            for k in 0..8 {
+                sum += m[k * 8 + y] * coeff[k * 8 + x];
+            }
+            tmp[y * 8 + x] = sum;
+        }
+    }
+    for y in 0..8 {
+        for x in 0..8 {
+            let mut sum = 0f32;
+            for k in 0..8 {
+                sum += m[k * 8 + x] * tmp[y * 8 + k];
+            }
+            out[y * 8 + x] = sum;
+        }
+    }
+    out
+}
+
+fn encode_baseline(pixels: &[u8], width: u16, height: u16, channels: u8, quality: u8) -> Option<Vec<u8>> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let w = width as usize;
+    let h = height as usize;
+    let (luma, cb, cr) = rgb_planes(pixels, w, h, channels)?;
+    let qy = scaled_quant(&QUANT_Y, quality);
+    let qc = scaled_quant(&QUANT_C, quality);
+    let y_blocks = fdct_plane(&luma, w, h, &qy)?;
+    let cb_d = downsample420(&cb, w, h);
+    let cr_d = downsample420(&cr, w, h);
+    let cw = (w + 1) / 2;
+    let ch = (h + 1) / 2;
+    let cb_blocks = fdct_plane(&cb_d, cw, ch, &qc)?;
+    let cr_blocks = fdct_plane(&cr_d, cw, ch, &qc)?;
+    let mut out = vec![0xff, 0xd8];
+    write_dqt(&mut out, 0, &qy);
+    write_dqt(&mut out, 1, &qc);
+    out.extend_from_slice(&[0xff, 0xc0, 0x00, 0x11, 0x08]);
+    out.extend_from_slice(&height.to_be_bytes());
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&[0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]);
+    write_dht(&mut out);
+    out.extend_from_slice(&[0xff, 0xda, 0x00, 0x0c, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00]);
+    let mut bits = BitOut::new();
+    let mut y_pred = 0i16;
+    let mut cb_pred = 0i16;
+    let mut cr_pred = 0i16;
+    let mcus_x = (w + 15) / 16;
+    let mcus_y = (h + 15) / 16;
+    let y_bw = (w + 7) / 8;
+    let c_bw = (cw + 7) / 8;
+    for my in 0..mcus_y {
+        for mx in 0..mcus_x {
+            for vy in 0..2 {
+                for hx in 0..2 {
+                    let bx = mx * 2 + hx;
+                    let by = my * 2 + vy;
+                    if bx < y_bw && by < (h + 7) / 8 {
+                        y_pred = encode_block(&mut bits, &y_blocks[by * y_bw + bx], y_pred, true)?;
+                    } else {
+                        y_pred = encode_block(&mut bits, &[0i16; 64], y_pred, true)?;
+                    }
+                }
+            }
+            let cbx = mx;
+            let cby = my;
+            if cbx < c_bw && cby < (ch + 7) / 8 {
+                cb_pred = encode_block(&mut bits, &cb_blocks[cby * c_bw + cbx], cb_pred, false)?;
+                cr_pred = encode_block(&mut bits, &cr_blocks[cby * c_bw + cbx], cr_pred, false)?;
+            } else {
+                cb_pred = encode_block(&mut bits, &[0i16; 64], cb_pred, false)?;
+                cr_pred = encode_block(&mut bits, &[0i16; 64], cr_pred, false)?;
+            }
+        }
+    }
+    bits.pad();
+    out.extend_from_slice(&bits.out);
+    out.extend_from_slice(&[0xff, 0xd9]);
+    Some(out)
+}
+
+const QUANT_Y: [u8; 64] = [
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+    14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113,
+    92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+];
+const QUANT_C: [u8; 64] = [
+    17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99,
+    47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+];
+
+fn scaled_quant(base: &[u8; 64], quality: u8) -> [u8; 64] {
+    let q = quality.clamp(1, 100) as i32;
+    let scale = if q < 50 { 5000 / q } else { 200 - 2 * q };
+    let mut out = [0u8; 64];
+    for i in 0..64 {
+        out[i] = ((base[i] as i32 * scale + 50) / 100).clamp(1, 255) as u8;
+    }
+    out
+}
+
+fn rgb_planes(pixels: &[u8], w: usize, h: usize, channels: u8) -> Option<(Vec<f32>, Vec<f32>, Vec<f32>)> {
+    let n = w * h;
+    let mut y = vec![0f32; n];
+    let mut cb = vec![0f32; n];
+    let mut cr = vec![0f32; n];
+    match channels {
+        1 => {
+            if pixels.len() != n {
+                return None;
+            }
+            for i in 0..n {
+                y[i] = pixels[i] as f32;
+                cb[i] = 128.0;
+                cr[i] = 128.0;
+            }
+        }
+        3 | 4 => {
+            if pixels.len() != n * channels as usize {
+                return None;
+            }
+            for i in 0..n {
+                let r = pixels[i * channels as usize] as f32;
+                let g = pixels[i * channels as usize + 1] as f32;
+                let b = pixels[i * channels as usize + 2] as f32;
+                y[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+                cb[i] = -0.168736 * r - 0.331264 * g + 0.5 * b + 128.0;
+                cr[i] = 0.5 * r - 0.418688 * g - 0.081312 * b + 128.0;
+            }
+        }
+        _ => return None,
+    }
+    Some((y, cb, cr))
+}
+
+fn downsample420(plane: &[f32], w: usize, h: usize) -> Vec<f32> {
+    let cw = (w + 1) / 2;
+    let ch = (h + 1) / 2;
+    let mut out = vec![0f32; cw * ch];
+    for y in 0..ch {
+        for x in 0..cw {
+            let mut sum = 0f32;
+            let mut n = 0f32;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let sy = y * 2 + dy;
+                    let sx = x * 2 + dx;
+                    if sy < h && sx < w {
+                        sum += plane[sy * w + sx];
+                        n += 1.0;
+                    }
+                }
+            }
+            out[y * cw + x] = sum / n;
+        }
+    }
+    out
+}
+
+fn fdct_plane(plane: &[f32], w: usize, h: usize, quant: &[u8; 64]) -> Option<Vec<[i16; 64]>> {
+    let bw = (w + 7) / 8;
+    let bh = (h + 7) / 8;
+    let mut blocks = Vec::with_capacity(bw * bh);
+    let mut m = [0f32; 64];
+    for k in 0..8 {
+        for n in 0..8 {
+            let scale = if k == 0 { (1.0f32 / 8.0).sqrt() } else { (2.0f32 / 8.0).sqrt() };
+            m[k * 8 + n] = scale * ((std::f32::consts::PI * (2 * n + 1) as f32 * k as f32) / 16.0).cos();
+        }
+    }
+    for by in 0..bh {
+        for bx in 0..bw {
+            let mut block = [0f32; 64];
+            for y in 0..8 {
+                for x in 0..8 {
+                    let sy = (by * 8 + y).min(h - 1);
+                    let sx = (bx * 8 + x).min(w - 1);
+                    block[y * 8 + x] = plane[sy * w + sx] - 128.0;
+                }
+            }
+            let coeff = fdct8(&m, &block);
+            let mut zz = [0i16; 64];
+            for k in 0..64 {
+                zz[k] = (coeff[ZIGZAG[k]] / quant[ZIGZAG[k]] as f32).round() as i16;
+            }
+            blocks.push(zz);
+        }
+    }
+    Some(blocks)
+}
+
+fn fdct8(m: &[f32; 64], block: &[f32; 64]) -> [f32; 64] {
+    let mut tmp = [0f32; 64];
+    let mut out = [0f32; 64];
+    for y in 0..8 {
+        for k in 0..8 {
+            let mut sum = 0f32;
+            for x in 0..8 {
+                sum += m[k * 8 + x] * block[y * 8 + x];
+            }
+            tmp[y * 8 + k] = sum;
+        }
+    }
+    for x in 0..8 {
+        for k in 0..8 {
+            let mut sum = 0f32;
+            for y in 0..8 {
+                sum += m[k * 8 + y] * tmp[y * 8 + x];
+            }
+            out[k * 8 + x] = sum;
+        }
+    }
+    out
+}
+
+fn write_dqt(out: &mut Vec<u8>, id: u8, quant: &[u8; 64]) {
+    out.extend_from_slice(&[0xff, 0xdb, 0x00, 0x43, id]);
+    for k in 0..64 {
+        out.push(quant[ZIGZAG[k]]);
+    }
+}
+
+fn write_dht(out: &mut Vec<u8>) {
+    // Standard JPEG Huffman tables, DC/AC luma and chroma.
+    const DC_L_BITS: [u8; 16] = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+    const DC_L_VAL: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const DC_C_BITS: [u8; 16] = [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0];
+    const DC_C_VAL: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const AC_L_BITS: [u8; 16] = [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d];
+    const AC_L_VAL: [u8; 162] = [
+        0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
+        0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0,
+        0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+        0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+        0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
+        0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+        0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7,
+        0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5,
+        0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+        0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+        0xf9, 0xfa,
+    ];
+    const AC_C_BITS: [u8; 16] = [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77];
+    const AC_C_VAL: [u8; 162] = [
+        0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71,
+        0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0,
+        0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
+        0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
+        0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
+        0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+        0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5,
+        0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3,
+        0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
+        0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+        0xf9, 0xfa,
+    ];
+    fn emit(out: &mut Vec<u8>, class_id: u8, bits: &[u8; 16], vals: &[u8]) {
+        let len = 2 + 1 + 16 + vals.len();
+        out.extend_from_slice(&[0xff, 0xc4, (len >> 8) as u8, (len & 255) as u8, class_id]);
+        out.extend_from_slice(bits);
+        out.extend_from_slice(vals);
+    }
+    emit(out, 0x00, &DC_L_BITS, &DC_L_VAL);
+    emit(out, 0x10, &AC_L_BITS, &AC_L_VAL);
+    emit(out, 0x01, &DC_C_BITS, &DC_C_VAL);
+    emit(out, 0x11, &AC_C_BITS, &AC_C_VAL);
+}
+
+fn encode_block(bits: &mut BitOut, block: &[i16; 64], pred: i16, luma: bool) -> Option<i16> {
+    let dc = block[0];
+    let diff = dc.checked_sub(pred)?;
+    let (dc_bits, dc_vals) = if luma {
+        (&[0u8, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0][..], &[0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11][..])
+    } else {
+        (&[0u8, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0][..], &[0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11][..])
+    };
+    let (cat, extra, nbits) = category(diff);
+    let (code, len) = huff_code(dc_bits, dc_vals, cat)?;
+    bits.write(code, len);
+    if nbits > 0 {
+        bits.write(extra, nbits);
+    }
+    let (ac_bits, ac_vals): (&[u8], &[u8]) = if luma {
+        (
+            &[0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d],
+            &[
+                0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
+                0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0,
+                0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+                0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+                0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
+                0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+                0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7,
+                0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5,
+                0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+                0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+                0xf9, 0xfa,
+            ],
+        )
+    } else {
+        (
+            &[0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77],
+            &[
+                0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71,
+                0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0,
+                0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
+                0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
+                0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
+                0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+                0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5,
+                0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3,
+                0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
+                0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+                0xf9, 0xfa,
+            ],
+        )
+    };
+    let mut run = 0u8;
+    for k in 1..64 {
+        let v = block[k];
+        if v == 0 {
+            run += 1;
+        } else {
+            while run > 15 {
+                let (code, len) = huff_code(ac_bits, ac_vals, 0xf0)?;
+                bits.write(code, len);
+                run -= 16;
+            }
+            let (cat, extra, nbits) = category(v);
+            let symbol = (run << 4) | cat;
+            let (code, len) = huff_code(ac_bits, ac_vals, symbol)?;
+            bits.write(code, len);
+            if nbits > 0 {
+                bits.write(extra, nbits);
+            }
+            run = 0;
+        }
+    }
+    if run > 0 {
+        let (code, len) = huff_code(ac_bits, ac_vals, 0x00)?;
+        bits.write(code, len);
+    }
+    Some(dc)
+}
+
+fn category(value: i16) -> (u8, u16, u8) {
+    if value == 0 {
+        return (0, 0, 0);
+    }
+    let mut v = value.unsigned_abs();
+    let mut n = 0u8;
+    while v > 0 {
+        n += 1;
+        v >>= 1;
+    }
+    let extra = if value < 0 { (value - 1) as u16 } else { value as u16 };
+    let mask = if n == 16 { 0xffff } else { (1u16 << n) - 1 };
+    (n, extra & mask, n)
+}
+
+fn huff_code(bits: &[u8], vals: &[u8], symbol: u8) -> Option<(u16, u8)> {
+    let mut code = 0u16;
+    let mut k = 0usize;
+    for len in 1..=16 {
+        for _ in 0..bits[len - 1] {
+            if *vals.get(k)? == symbol {
+                return Some((code, len as u8));
+            }
+            code += 1;
+            k += 1;
+        }
+        code <<= 1;
+    }
+    None
 }
 
 struct BitOut {

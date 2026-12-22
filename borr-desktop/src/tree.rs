@@ -30,7 +30,27 @@ pub fn pack_members(members: &[Member]) -> Result<(Vec<u8>, Vec<PackedMember>), 
 }
 
 pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<(Vec<u8>, Vec<PackedMember>), String> {
-    let mut ordered = members.to_vec();
+    let key = crate::sense::current_key();
+    let mut ordered = Vec::with_capacity(members.len());
+    for member in members {
+        let mut stored = member.clone();
+        if member.kind == 0 {
+            if crate::sense::text_progressive() {
+                if let Some((blob, _)) = crate::sense::pack_text(&member.bytes, &key) {
+                    stored.bytes = blob;
+                } else if let Some(blob) = crate::geryon::pack(&member.bytes) {
+                    stored.bytes = blob;
+                } else if let Some(blob) = crate::reel::pack(&member.bytes) {
+                    stored.bytes = blob;
+                }
+            } else if let Some(blob) = crate::geryon::pack(&member.bytes) {
+                stored.bytes = blob;
+            } else if let Some(blob) = crate::reel::pack(&member.bytes) {
+                stored.bytes = blob;
+            }
+        }
+        ordered.push(stored);
+    }
     ordered.sort_by(|a, b| a.path.cmp(&b.path));
     let mut body = Vec::new();
     let mut previous = Vec::new();
@@ -44,12 +64,18 @@ pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<
         let keep = previous.iter().zip(path).take_while(|(a, b)| a == b).count();
         let suffix = &path[keep..];
         let material = member.bytes.clone();
-        let (mut codec, mut pred, mut stride, mut bias, mut payload, name) = if member.kind == 0 {
+        let video_deflate = member.kind == 0
+            && (material.starts_with(b"VDF1")
+                || material.starts_with(b"VQL1")
+                || (material.starts_with(b"VRL1") && matches!(material.get(4), Some(&3) | Some(&4))));
+        let (mut codec, mut pred, mut stride, mut bias, mut payload, name) = if video_deflate {
+            (0, 0, 0, 0, material.clone(), "store")
+        } else if member.kind == 0 {
             encode_bytes_mode(&material, mode)
         } else {
             (0, 0, 0, 0, if member.kind == 2 { member.bytes.clone() } else { Vec::new() }, "dir")
         };
-        if member.kind == 0 && payload.len() > material.len() {
+        if member.kind == 0 && !video_deflate && payload.len() > material.len() {
             codec = 0;
             pred = 0;
             stride = 0;
@@ -308,7 +334,9 @@ fn unpack_prefix(blob: &[u8]) -> Result<Opened, String> {
         }
         members.push(Member { path, kind, mode, bytes });
     }
-    read_checks(blob, pos, members)
+    let mut opened = read_checks(blob, pos, members)?;
+    expand_sense(&mut opened.members);
+    Ok(opened)
 }
 
 fn pieces(data: &[u8]) -> Vec<&[u8]> {
@@ -496,7 +524,9 @@ fn unpack_set(blob: &[u8]) -> Result<Opened, String> {
         }
         members.push(Member { path, kind, mode, bytes });
     }
-    read_checks(blob, pos, members)
+    let mut opened = read_checks(blob, pos, members)?;
+    expand_sense(&mut opened.members);
+    Ok(opened)
 }
 
 pub struct Opened {
@@ -566,7 +596,28 @@ pub fn unpack_members(blob: &[u8]) -> Result<Opened, String> {
         };
         members.push(Member { path, kind, mode, bytes });
     }
-    read_checks(blob, pos, members)
+    let mut opened = read_checks(blob, pos, members)?;
+    expand_sense(&mut opened.members);
+    Ok(opened)
+}
+
+fn expand_sense(members: &mut [Member]) {
+    let key = crate::sense::current_key();
+    for member in members {
+        if member.kind == 0 && crate::sense::is_archive(&member.bytes) {
+            if let Some(text) = crate::sense::unpack_text(&member.bytes, &key) {
+                member.bytes = text;
+            }
+        } else if member.kind == 0 && crate::geryon::is_archive(&member.bytes) {
+            if let Some(bytes) = crate::geryon::unpack(&member.bytes) {
+                member.bytes = bytes;
+            }
+        } else if member.kind == 0 && crate::reel::is_archive(&member.bytes) {
+            if let Some(bytes) = crate::reel::unpack(&member.bytes) {
+                member.bytes = bytes;
+            }
+        }
+    }
 }
 
 fn read_checks(blob: &[u8], mut pos: usize, members: Vec<Member>) -> Result<Opened, String> {

@@ -7,6 +7,9 @@ mod card_model;
 mod codec;
 mod utf_table;
 mod jpeg;
+mod geryon;
+mod webp;
+mod vp8_tables;
 mod windowpack;
 mod disk;
 mod seal;
@@ -14,7 +17,11 @@ mod sha256;
 pub mod crystal;
 mod sheet;
 mod tree;
+mod sense;
 mod zipdeflate;
+mod h264;
+mod h264_tables;
+mod reel;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -126,6 +133,8 @@ pub fn pack_cli(args: &[String]) -> ExitCode {
     match parse_pack(args) {
         Ok(job) => {
             codec::reset_fn_timers();
+            reel::set_video_level(job.video);
+            sense::set_text_progressive(job.text_progressive);
             match run_with_wall_limit(|| pack_path(&job.input, &job.output, &job.key)) {
                 Ok(Ok(report)) => {
                     for line in report.lines {
@@ -192,6 +201,8 @@ struct PackJob {
     input: PathBuf,
     output: PathBuf,
     key: String,
+    video: u8,
+    text_progressive: bool,
 }
 
 struct UnpackJob {
@@ -212,13 +223,19 @@ fn parse_pack(args: &[String]) -> Result<PackJob, String> {
     let mut input: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     let mut key: Option<String> = None;
+    let mut video = 0u8;
+    let mut text_progressive = true;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--out" => output = Some(PathBuf::from(need(&mut iter, "--out")?)),
             "--key" => key = Some(need(&mut iter, "--key")?),
+            "--video" => video = parse_video(&need(&mut iter, "--video")?)?,
+            "--text" => text_progressive = parse_text(&need(&mut iter, "--text")?)?,
             other if other.starts_with("--out=") => output = Some(PathBuf::from(&other[6..])),
             other if other.starts_with("--key=") => key = Some(other[6..].to_string()),
+            other if other.starts_with("--video=") => video = parse_video(&other[8..])?,
+            other if other.starts_with("--text=") => text_progressive = parse_text(&other[7..])?,
             other if other.starts_with('-') => return Err(format!("неизвестный флаг {other}\n{PACK_HELP}")),
             other if input.is_none() => input = Some(PathBuf::from(other)),
             other => return Err(format!("лишний аргумент {other}\n{PACK_HELP}")),
@@ -227,7 +244,25 @@ fn parse_pack(args: &[String]) -> Result<PackJob, String> {
     let input = input.ok_or_else(|| format!("нужен путь\n{PACK_HELP}"))?;
     let key = key.filter(|value| !value.is_empty()).ok_or_else(|| format!("нужен --key\n{PACK_HELP}"))?;
     let output = output.unwrap_or_else(|| default_archive(&input));
-    Ok(PackJob { input, output, key })
+    Ok(PackJob { input, output, key, video, text_progressive })
+}
+
+fn parse_text(value: &str) -> Result<bool, String> {
+    match value {
+        "progressive" | "on" => Ok(true),
+        "asis" | "as-is" | "original" | "off" => Ok(false),
+        _ => Err(format!("--text ждёт progressive или asis\n{PACK_HELP}")),
+    }
+}
+
+fn parse_video(value: &str) -> Result<u8, String> {
+    if value == "original" || value == "0" {
+        return Ok(0);
+    }
+    match value.parse::<u8>() {
+        Ok(level) if (1..=9).contains(&level) => Ok(level),
+        _ => Err(format!("--video ждёт original или число от 1 до 9\n{PACK_HELP}")),
+    }
 }
 
 fn parse_unpack(args: &[String]) -> Result<UnpackJob, String> {
@@ -275,16 +310,20 @@ fn default_dest(archive: &Path) -> PathBuf {
 }
 
 const BORR_HELP: &str = "\
-borr pack <путь> --key <пароль> [--out файл.borr]
+borr pack <путь> --key <пароль> [--out файл.borr] [--video original|1-9] [--text progressive|asis]
 borr unpack <файл.borr> --key <пароль> [--out папка]
 
 --key обязателен. pack пишет только архив .borr. unpack создаёт unpack.log.
+--video original оставляет исходное видео. 1 слабее сжимает, 9 сильнее.
+--text progressive сжимает смысл текста и стоит по умолчанию. --text asis хранит текст как есть.
 --help и --version печатают справку и номер версии.";
 
 const PACK_HELP: &str = "\
-borr pack <путь> --key <пароль> [--out файл.borr]
+borr pack <путь> --key <пароль> [--out файл.borr] [--video original|1-9] [--text progressive|asis]
 
 --key обязателен. На диск пишется только архив .borr.
+--video original оставляет исходное видео. 1 слабее сжимает, 9 сильнее.
+--text progressive сжимает смысл текста и стоит по умолчанию. --text asis хранит текст как есть.
 --help и --version печатают справку и номер версии.";
 
 const UNPACK_HELP: &str = "\

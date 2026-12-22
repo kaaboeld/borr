@@ -7,8 +7,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let pathField = NSTextField(string: "")
     private let keyField = NSSecureTextField(string: "")
     private let outField = NSTextField(string: "")
-    private let status = NSTextField(wrappingLabelWithString: "Choose a file or folder, enter the key, then run.")
-    private let runButton = NSButton(title: "Run", target: nil, action: nil)
+    private let video = NSSlider(value: 0, minValue: 0, maxValue: 9, target: nil, action: nil)
+    private let videoValue = NSTextField(labelWithString: "Original — keep the source video")
+    private let textCheck = NSButton(checkboxWithTitle: "Progressive — compress the meaning", target: nil, action: nil)
+    private let status = NSTextField(wrappingLabelWithString: "Choose a file or folder, enter the key, then pack.")
+    private let runButton = NSButton(title: "Pack", target: nil, action: nil)
+    private var pathLabel: NSTextField!
+    private var outLabel: NSTextField!
+    private var videoRow: NSStackView!
+    private var textRow: NSStackView!
+    private let grid = NSStackView()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -33,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildWindow() {
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 480),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -48,7 +56,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pathField.placeholderString = "File or folder to pack"
         keyField.placeholderString = "Key"
         outField.placeholderString = "Optional output path"
-        status.maximumNumberOfLines = 6
+        video.numberOfTickMarks = 10
+        video.allowsTickMarkValuesOnly = true
+        video.tickMarkPosition = .below
+        video.isContinuous = true
+        video.target = self
+        video.action = #selector(videoChanged)
+        videoValue.font = .systemFont(ofSize: 12)
+        videoChanged()
+        textCheck.state = .on
+        status.maximumNumberOfLines = 3
+        status.preferredMaxLayoutWidth = 512
 
         let choose = NSButton(title: "Choose…", target: self, action: #selector(choosePath))
         runButton.target = self
@@ -56,14 +74,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runButton.keyEquivalent = "\r"
 
         let pathRow = row(pathField, choose)
-        let grid = NSStackView(views: [
+        let videoBlock = NSStackView(views: [video, videoValue])
+        videoBlock.orientation = .vertical
+        videoBlock.alignment = .leading
+        videoBlock.spacing = 4
+        let pathBlock = labeled("Path", pathRow)
+        pathLabel = pathBlock.views.first as? NSTextField
+        let outBlock = labeled("Out", outField)
+        outLabel = outBlock.views.first as? NSTextField
+        videoRow = labeled("Video", videoBlock)
+        textRow = labeled("Text", textCheck)
+        grid.setViews([
             labeled("Mode", mode),
-            labeled("Path", pathRow),
+            pathBlock,
             labeled("Key", keyField),
-            labeled("Out", outField),
+            outBlock,
+            videoRow,
+            textRow,
             runButton,
             status,
-        ])
+        ], in: .leading)
         grid.orientation = .vertical
         grid.alignment = .leading
         grid.spacing = 12
@@ -76,13 +106,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
             grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
             grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
             pathRow.widthAnchor.constraint(equalTo: grid.widthAnchor),
             pathField.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
             keyField.widthAnchor.constraint(equalTo: grid.widthAnchor),
             outField.widthAnchor.constraint(equalTo: grid.widthAnchor),
+            videoBlock.widthAnchor.constraint(equalTo: grid.widthAnchor),
+            video.widthAnchor.constraint(equalTo: videoBlock.widthAnchor),
             status.widthAnchor.constraint(equalTo: grid.widthAnchor),
         ])
+        fitWindow()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    private func fitWindow() {
+        grid.layoutSubtreeIfNeeded()
+        let height = ceil(grid.fittingSize.height) + 48
+        window.setContentSize(NSSize(width: 560, height: height))
     }
 
     private func labeled(_ title: String, _ view: NSView) -> NSStackView {
@@ -103,8 +143,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func modeChanged() {
-        pathField.placeholderString = mode.selectedSegment == 0 ? "File or folder to pack" : "Archive .borr"
-        outField.placeholderString = mode.selectedSegment == 0 ? "Optional .borr path" : "Optional output folder"
+        let packing = mode.selectedSegment == 0
+        pathLabel.stringValue = packing ? "Path" : "Archive"
+        outLabel.stringValue = packing ? "Out" : "Folder"
+        pathField.placeholderString = packing ? "File or folder to pack" : "Archive .borr"
+        outField.placeholderString = packing ? "Optional .borr path" : "Optional output folder"
+        videoRow.isHidden = !packing
+        textRow.isHidden = !packing
+        runButton.title = packing ? "Pack" : "Unpack"
+        status.stringValue = packing
+            ? "Choose a file or folder, enter the key, then pack."
+            : "Choose a .borr archive, enter the key, then unpack."
+        fitWindow()
+    }
+
+    @objc private func videoChanged() {
+        let level = Int(video.doubleValue.rounded())
+        video.doubleValue = Double(level)
+        switch level {
+        case 0:
+            videoValue.stringValue = "Original — keep the source video"
+        case 1:
+            videoValue.stringValue = "1 — light compression"
+        case 5:
+            videoValue.stringValue = "5 — medium compression"
+        case 9:
+            videoValue.stringValue = "9 — strong compression"
+        default:
+            videoValue.stringValue = "\(level)"
+        }
     }
 
     @objc private func choosePath() {
@@ -138,6 +205,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var args = [mode.selectedSegment == 0 ? "pack" : "unpack", path, "--key", key]
+        if mode.selectedSegment == 0 {
+            let choice = Int(video.doubleValue.rounded())
+            args.append(contentsOf: ["--video", choice == 0 ? "original" : String(choice)])
+            args.append(contentsOf: ["--text", textCheck.state == .on ? "progressive" : "asis"])
+        }
         if !out.isEmpty {
             args.append(contentsOf: ["--out", out])
         }

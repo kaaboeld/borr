@@ -33,7 +33,9 @@ pub fn pack_path(input: &Path, output: &Path, password: &str) -> Result<PackRepo
     let members = read_tree(input)?;
     let prepared = seal::prepare(password)?;
     crate::codec::set_alli_seed(Some(prepared.key));
+    crate::sense::set_key(Some(password));
     let packed_inner = tree::pack_members(&members);
+    crate::sense::set_key(None);
     crate::codec::set_alli_seed(None);
     let (plain, packed) = packed_inner.map_err(BorrError::Format)?;
     let sealed = seal::seal_prepared(&plain, &prepared)?;
@@ -124,7 +126,9 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
         }
     };
     crate::codec::set_alli_seed(Some(key));
+    crate::sense::set_key(Some(password));
     let opened = tree::unpack_members(&plain);
+    crate::sense::set_key(None);
     crate::codec::set_alli_seed(None);
     let opened = match opened {
         Ok(opened) => opened,

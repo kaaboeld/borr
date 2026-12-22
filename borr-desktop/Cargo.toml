@@ -5,6 +5,9 @@ edition = "2021"
 description = "BORR procedural packer and unpacker"
 publish = false
 
+[dependencies]
+regex = "1"
+
 [lib]
 path = "src/lib.rs"
 crate-type = ["rlib"]
