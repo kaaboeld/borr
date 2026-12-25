@@ -320,6 +320,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             status.stringValue = "Choose an existing folder for the result."
             return
         }
+        if packing && hasMeaningOptions && !confirmMeaningLoss() {
+            return
+        }
         let key = packing ? ArchiveKey.generate() : ArchiveKey.normalize(keyField.stringValue)
         if key.isEmpty {
             status.stringValue = "Paste the key first."
@@ -442,6 +445,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         grid.isHidden = false
         runButton.keyEquivalent = "\r"
         modeChanged()
+    }
+
+    /// Meaning compression is on by default. Text and pictures do not come back as the original files.
+    private func confirmMeaningLoss() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        var parts: [String] = []
+        if textCheck.state == .on {
+            alert.messageText = "Text and pictures will not come back as the original files."
+            parts.append("Text comes back shorter and rewritten.")
+        } else {
+            alert.messageText = "Pictures will not come back as the original files."
+        }
+        parts.append("Pictures come back re-encoded.")
+        let level = Int(video.doubleValue.rounded())
+        if level == 0 {
+            parts.append("Video stays without re-encoding.")
+        } else {
+            parts.append("Video is re-encoded at degree \(level).")
+        }
+        parts.append("Audio comes back unchanged.")
+        parts.append("Keep the originals if you need the exact files.")
+        alert.informativeText = parts.joined(separator: " ")
+        alert.addButton(withTitle: "Pack")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func confirmKeyIsSaved() -> Bool {

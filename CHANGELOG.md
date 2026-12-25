@@ -10,6 +10,10 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+### Added
+
+- Meaning compression is on by default. Text comes back shorter and rewritten. Pictures come back re-encoded. The app asks before packing. Video stays original until you raise the slider. Audio stays unchanged.
+
 ### Changed
 
 - The app makes a new random key for every archive and shows it once, after packing. The key is no longer typed as a password. Older archives still open with their passwords.
