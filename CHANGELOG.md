@@ -10,6 +10,8 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-25
+
 ### Added
 
 - Meaning compression is on by default. Text comes back shorter and rewritten. Pictures come back re-encoded. The app asks before packing. Video stays original until you raise the slider. Audio stays unchanged.
@@ -23,6 +25,13 @@ The version source is [`VERSION`](VERSION). The same number is written to
 ### Fixed
 
 - Copy and paste shortcuts work in the app.
+
+- Warn before packing text and pictures with meaning compression
+- Fix app
+- Add the semantic text, picture, and video codecs
+- Record degree-5 video metrics and the 4.0× compression ratio.
+- Record the replacement-set metrics and the 9227641-byte video archive.
+- Keep local planning notes out of the repository.
 
 ## [0.1.2] - 2026-12-20
 
