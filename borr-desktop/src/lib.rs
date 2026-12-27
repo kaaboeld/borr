@@ -14,7 +14,6 @@ mod windowpack;
 mod disk;
 mod seal;
 mod sha256;
-pub mod crystal;
 mod key;
 mod sheet;
 mod tree;
@@ -40,14 +39,14 @@ fn run_with_wall_limit<T>(work: impl FnOnce() -> T) -> Result<T, String> {
     thread::spawn(move || {
         thread::sleep(WALL_LIMIT);
         if !flag.load(Ordering::SeqCst) {
-            eprintln!("превышен лимит 1 ч");
+            eprintln!("stopped after 1 hour");
             std::process::exit(1);
         }
     });
     let result = work();
     finished.store(true, Ordering::SeqCst);
     if start.elapsed() > WALL_LIMIT {
-        return Err("превышен лимит 1 ч".into());
+        return Err("stopped after 1 hour".into());
     }
     Ok(result)
 }
@@ -66,7 +65,7 @@ impl std::fmt::Display for BorrError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BorrError::Usage(text) | BorrError::Format(text) => f.write_str(text),
-            BorrError::BadKey => f.write_str("неверный ключ"),
+            BorrError::BadKey => f.write_str("wrong key"),
             BorrError::Io(err) => write!(f, "{err}"),
         }
     }
@@ -88,8 +87,8 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
 
 pub fn borr_cli(args: &[String]) -> ExitCode {
     if args.is_empty() {
-        eprintln!("нужны аргументы: borr pack <путь> [--key <пароль>]");
-        eprintln!("или: borr unpack <файл.borr> --key <пароль>");
+        eprintln!("need arguments: borr pack <path> [--key <password>]");
+        eprintln!("or: borr unpack <file.borr> --key <password>");
         return ExitCode::from(2);
     }
     match args[0].as_str() {
@@ -103,20 +102,20 @@ pub fn borr_cli(args: &[String]) -> ExitCode {
         }
         "pack" => {
             if args.len() == 1 {
-                eprintln!("нужны аргументы: borr pack <путь> [--key <пароль>]");
+                eprintln!("need arguments: borr pack <path> [--key <password>]");
                 return ExitCode::from(2);
             }
             pack_cli(&args[1..])
         }
         "unpack" => {
             if args.len() == 1 {
-                eprintln!("нужны аргументы: borr unpack <файл.borr> --key <пароль>");
+                eprintln!("need arguments: borr unpack <file.borr> --key <password>");
                 return ExitCode::from(2);
             }
             unpack_cli(&args[1..])
         }
         other => {
-            eprintln!("неизвестная команда {other}\n{BORR_HELP}");
+            eprintln!("unknown command {other}\n{BORR_HELP}");
             ExitCode::from(2)
         }
     }
@@ -133,29 +132,25 @@ pub fn pack_cli(args: &[String]) -> ExitCode {
     }
     match parse_pack(args) {
         Ok(job) => {
-            codec::reset_fn_timers();
             reel::set_video_level(job.video);
-            sense::set_text_progressive(job.text_progressive);
+            sense::set_text_meaning(job.text_meaning);
             match run_with_wall_limit(|| pack_path(&job.input, &job.output, &job.key)) {
                 Ok(Ok(report)) => {
                     for line in report.lines {
                         println!("{line}");
                     }
                     if job.key_is_new {
-                        println!("ключ: {}", job.key);
-                        println!("BORR не хранит ключ и больше его не покажет. Без него архив не открыть.");
+                        println!("key: {}", job.key);
+                        println!("BORR does not keep the key and will not show it again. Without it the archive cannot be opened.");
                     }
-                    codec::dump_fn_timers();
                     ExitCode::SUCCESS
                 }
                 Ok(Err(err)) => {
                     eprintln!("{err}");
-                    codec::dump_fn_timers();
                     ExitCode::from(1)
                 }
                 Err(message) => {
                     eprintln!("{message}");
-                    codec::dump_fn_timers();
                     ExitCode::from(1)
                 }
             }
@@ -179,8 +174,8 @@ pub fn unpack_cli(args: &[String]) -> ExitCode {
     match parse_unpack(args) {
         Ok(job) => match run_with_wall_limit(|| unpack_path(&job.archive, &job.output, &job.key)) {
             Ok(Ok(report)) => {
-                println!("папка: {}", report.output.display());
-                println!("журнал: {}", report.log_path.display());
+                println!("folder: {}", report.output.display());
+                println!("log: {}", report.log_path.display());
                 for file in report.files {
                     println!("{file}");
                 }
@@ -208,7 +203,7 @@ struct PackJob {
     key: String,
     key_is_new: bool,
     video: u8,
-    text_progressive: bool,
+    text_meaning: bool,
 }
 
 struct UnpackJob {
@@ -230,39 +225,39 @@ fn parse_pack(args: &[String]) -> Result<PackJob, String> {
     let mut output: Option<PathBuf> = None;
     let mut key: Option<String> = None;
     let mut video = 0u8;
-    let mut text_progressive = true;
+    let mut text_meaning = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--out" => output = Some(PathBuf::from(need(&mut iter, "--out")?)),
             "--key" => key = Some(need(&mut iter, "--key")?),
             "--video" => video = parse_video(&need(&mut iter, "--video")?)?,
-            "--text" => text_progressive = parse_text(&need(&mut iter, "--text")?)?,
+            "--text" => text_meaning = parse_text(&need(&mut iter, "--text")?)?,
             other if other.starts_with("--out=") => output = Some(PathBuf::from(&other[6..])),
             other if other.starts_with("--key=") => key = Some(other[6..].to_string()),
             other if other.starts_with("--video=") => video = parse_video(&other[8..])?,
-            other if other.starts_with("--text=") => text_progressive = parse_text(&other[7..])?,
-            other if other.starts_with('-') => return Err(format!("неизвестный флаг {other}\n{PACK_HELP}")),
+            other if other.starts_with("--text=") => text_meaning = parse_text(&other[7..])?,
+            other if other.starts_with('-') => return Err(format!("unknown flag {other}\n{PACK_HELP}")),
             other if input.is_none() => input = Some(PathBuf::from(other)),
-            other => return Err(format!("лишний аргумент {other}\n{PACK_HELP}")),
+            other => return Err(format!("extra argument {other}\n{PACK_HELP}")),
         }
     }
-    let input = input.ok_or_else(|| format!("нужен путь\n{PACK_HELP}"))?;
+    let input = input.ok_or_else(|| format!("need a path\n{PACK_HELP}"))?;
     let key_is_new = key.is_none();
     let key = match key {
-        Some(value) if value.is_empty() => return Err(format!("ключ в --key пустой\n{PACK_HELP}")),
+        Some(value) if value.is_empty() => return Err(format!("the key in --key is empty\n{PACK_HELP}")),
         Some(value) => value,
-        None => key::generate().map_err(|err| format!("не удалось создать ключ: {err}"))?,
+        None => key::generate().map_err(|err| format!("could not create a key: {err}"))?,
     };
     let output = output.unwrap_or_else(|| default_archive(&input));
-    Ok(PackJob { input, output, key, key_is_new, video, text_progressive })
+    Ok(PackJob { input, output, key, key_is_new, video, text_meaning })
 }
 
 fn parse_text(value: &str) -> Result<bool, String> {
     match value {
-        "progressive" | "on" => Ok(true),
-        "asis" | "as-is" | "original" | "off" => Ok(false),
-        _ => Err(format!("--text ждёт progressive или asis\n{PACK_HELP}")),
+        "meaning" | "progressive" | "on" => Ok(true),
+        "exact" | "asis" | "as-is" | "original" | "off" => Ok(false),
+        _ => Err(format!("--text expects exact or meaning\n{PACK_HELP}")),
     }
 }
 
@@ -272,7 +267,7 @@ fn parse_video(value: &str) -> Result<u8, String> {
     }
     match value.parse::<u8>() {
         Ok(level) if (1..=9).contains(&level) => Ok(level),
-        _ => Err(format!("--video ждёт original или число от 1 до 9\n{PACK_HELP}")),
+        _ => Err(format!("--video expects original or a number from 1 to 9\n{PACK_HELP}")),
     }
 }
 
@@ -287,19 +282,19 @@ fn parse_unpack(args: &[String]) -> Result<UnpackJob, String> {
             "--key" => key = Some(need(&mut iter, "--key")?),
             other if other.starts_with("--out=") => output = Some(PathBuf::from(&other[6..])),
             other if other.starts_with("--key=") => key = Some(other[6..].to_string()),
-            other if other.starts_with('-') => return Err(format!("неизвестный флаг {other}\n{UNPACK_HELP}")),
+            other if other.starts_with('-') => return Err(format!("unknown flag {other}\n{UNPACK_HELP}")),
             other if archive.is_none() => archive = Some(PathBuf::from(other)),
-            other => return Err(format!("лишний аргумент {other}\n{UNPACK_HELP}")),
+            other => return Err(format!("extra argument {other}\n{UNPACK_HELP}")),
         }
     }
-    let archive = archive.ok_or_else(|| format!("нужен архив\n{UNPACK_HELP}"))?;
-    let key = key.filter(|value| !value.is_empty()).ok_or_else(|| format!("нужен --key\n{UNPACK_HELP}"))?;
+    let archive = archive.ok_or_else(|| format!("need an archive\n{UNPACK_HELP}"))?;
+    let key = key.filter(|value| !value.is_empty()).ok_or_else(|| format!("need --key\n{UNPACK_HELP}"))?;
     let output = output.unwrap_or_else(|| default_dest(&archive));
     Ok(UnpackJob { archive, output, key })
 }
 
 fn need(iter: &mut std::slice::Iter<String>, flag: &str) -> Result<String, String> {
-    iter.next().cloned().ok_or_else(|| format!("после {flag} нужно значение"))
+    iter.next().cloned().ok_or_else(|| format!("{flag} needs a value"))
 }
 
 fn default_archive(input: &Path) -> PathBuf {
@@ -321,72 +316,49 @@ fn default_dest(archive: &Path) -> PathBuf {
 }
 
 const BORR_HELP: &str = "\
-borr pack <путь> [--key <пароль>] [--out файл.borr] [--video original|1-9] [--text progressive|asis]
-borr unpack <файл.borr> --key <пароль> [--out папка]
+borr pack <path> [--key <password>] [--out file.borr] [--video original|1-9] [--text exact|meaning]
+borr unpack <file.borr> --key <password> [--out folder]
 
-Без --key команда pack создаёт новый ключ и показывает его один раз. Для unpack --key обязателен.
-pack пишет только архив .borr. unpack создаёт unpack.log.
---video original оставляет исходное видео. 1 слабее сжимает, 9 сильнее.
---text progressive сжимает смысл текста и стоит по умолчанию. --text asis хранит текст как есть.
---help и --version печатают справку и номер версии.";
+Without --key, pack makes a new key and shows it once. unpack requires --key.
+Exact mode is the default and returns the original bytes. --text meaning rewrites text.
+--video original keeps the source video. 1 is lighter compression, 9 is stronger.
+pack writes only the .borr archive. unpack writes unpack.log.
+--help and --version print help and the version.";
 
 const PACK_HELP: &str = "\
-borr pack <путь> [--key <пароль>] [--out файл.borr] [--video original|1-9] [--text progressive|asis]
+borr pack <path> [--key <password>] [--out file.borr] [--video original|1-9] [--text exact|meaning]
 
-Без --key создаётся новый ключ и показывается один раз. На диск пишется только архив .borr.
---video original оставляет исходное видео. 1 слабее сжимает, 9 сильнее.
---text progressive сжимает смысл текста и стоит по умолчанию. --text asis хранит текст как есть.
---help и --version печатают справку и номер версии.";
+Without --key a new key is made and shown once. Only the .borr archive is written.
+Exact mode is the default and returns the original bytes. --text meaning rewrites text.
+--video original keeps the source video. 1 is lighter compression, 9 is stronger.
+--help and --version print help and the version.";
 
 const UNPACK_HELP: &str = "\
-borr unpack <файл.borr> --key <пароль> [--out папка]
+borr unpack <file.borr> --key <password> [--out folder]
 
---key обязателен. В папке результата создаётся unpack.log.
---help и --version печатают справку и номер версии.";
+--key is required. unpack.log is written in the output folder.
+--help and --version print help and the version.";
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
-    use std::process::Command;
 
     #[test]
-    fn chunk_archive_size_versus_seven() {
-        let corpus = Path::new("/tmp/corpora/silesia/dickens");
-        let raw = fs::read(corpus).expect("нужен /tmp/corpora/silesia/dickens");
-        assert!(raw.len() >= 2_097_152, "dickens короче 2 МБ");
-        let chunk = &raw[..2_097_152];
-
-        let dir = Path::new("/tmp/text-chunk");
-        fs::create_dir_all(dir).expect("tmp");
-        let src = dir.join("freq-2mb");
-        fs::write(&src, chunk).expect("chunk");
-
-        let archive = dir.join("freq-2mb-size.borr");
-        let _ = fs::remove_file(&archive);
-        let report = pack_path(&src, &archive, "sizebench").expect("pack");
-        let borr = report.bytes;
-
-        let seven_path = dir.join("freq-2mb-size.7z");
-        let _ = fs::remove_file(&seven_path);
-        let seven_status = Command::new("7z")
-            .args(["a", "-t7z", "-mx=9", "-bd", "-y"])
-            .arg(&seven_path)
-            .arg(&src)
-            .status()
-            .expect("7z");
-        assert!(seven_status.success(), "7z");
-        let seven = fs::metadata(&seven_path).expect("7z size").len();
-
-        println!("chunk raw={}", chunk.len());
-        println!("BORR {borr}");
-        println!("7-zip {seven}");
-        if borr < seven {
-            println!("BORR меньше 7-zip на {}", seven - borr);
-        } else if borr > seven {
-            println!("BORR больше 7-zip на {}", borr - seven);
-        } else {
-            println!("BORR равен 7-zip");
-        }
+    fn exact_roundtrip_keeps_source_bytes() {
+        let dir = std::env::temp_dir().join("borr-exact-roundtrip");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("tmp");
+        let src = dir.join("note.txt");
+        fs::write(&src, b"Keep every original byte.\n").expect("src");
+        let archive = dir.join("note.borr");
+        sense::set_text_meaning(false);
+        reel::set_video_level(0);
+        pack_path(&src, &archive, "roundtrip-key").expect("pack");
+        let dest = dir.join("out");
+        unpack_path(&archive, &dest, "roundtrip-key").expect("unpack");
+        let restored = fs::read(dest.join("note.txt")).expect("restored");
+        assert_eq!(restored, b"Keep every original byte.\n");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

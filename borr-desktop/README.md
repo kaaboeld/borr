@@ -20,8 +20,6 @@ cargo build --release --bin borr
 
 The official `scripts/build.sh` also builds the desktop app `BORR.app`.
 
-`package.sh` calls `scripts/build.sh`.
-
 ## Run
 
 ```sh

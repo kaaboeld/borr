@@ -16,7 +16,7 @@ BORR=$ROOT/release/borr
 JOBS=${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 
 if [ ! -x "$BORR" ]; then
-  echo "сначала: scripts/build.sh" >&2
+  echo "first run: scripts/build.sh" >&2
   exit 2
 fi
 
@@ -25,7 +25,7 @@ pack_one() {
   name=$2
   dest="$OUT/$name.borr"
   if [ ! -f "$src" ]; then
-    echo "нет файла $src" >&2
+    echo "missing file $src" >&2
     exit 2
   fi
   rm -f "$dest"
@@ -51,7 +51,7 @@ fi
 
 if [ "${1:-}" = "chunk" ]; then
   if [ ! -f "$TEXT" ]; then
-    echo "нет файла $TEXT" >&2
+    echo "missing file $TEXT" >&2
     exit 2
   fi
   mkdir -p "$(dirname "$CHUNK")"
@@ -62,7 +62,7 @@ fi
 
 # One 2 MB text chunk. JOBS defaults to core count.
 if [ ! -f "$TEXT" ]; then
-  echo "нет файла $TEXT" >&2
+  echo "missing file $TEXT" >&2
   exit 2
 fi
 mkdir -p "$(dirname "$CHUNK")"

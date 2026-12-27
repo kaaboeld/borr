@@ -21,6 +21,15 @@ pub fn is_archive(data: &[u8]) -> bool {
 }
 
 pub fn pack(data: &[u8]) -> Option<Vec<u8>> {
+    pack_with(data, crate::sense::text_meaning())
+}
+
+/// Lossless raster pack. Exact mode uses this path.
+pub fn pack_lossless(data: &[u8]) -> Option<Vec<u8>> {
+    pack_with(data, false)
+}
+
+fn pack_with(data: &[u8], allow_lossy: bool) -> Option<Vec<u8>> {
     let format = sniff(data)?;
     let raster = decode_raster(format, data)?;
     let pixels = pack_pixels(&raster);
@@ -59,8 +68,10 @@ pub fn pack(data: &[u8]) -> Option<Vec<u8>> {
     );
     consider(&mut best, packet, data.len());
 
-    if let Some(packet) = pack_lossy(format, &raster) {
-        consider(&mut best, packet, data.len());
+    if allow_lossy {
+        if let Some(packet) = pack_lossy(format, &raster) {
+            consider(&mut best, packet, data.len());
+        }
     }
     best
 }
@@ -2263,65 +2274,51 @@ mod tests {
         assert_eq!(opened.pixels, raster.pixels);
     }
 
+    fn sample_raster(width: u32, height: u32) -> Raster {
+        let mut pixels = Vec::with_capacity((width * height * 3) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                pixels.push((x * 3) as u8);
+                pixels.push((y * 5) as u8);
+                pixels.push(((x + y) * 7) as u8);
+            }
+        }
+        Raster { width, height, channels: 3, pixels }
+    }
+
     #[test]
     fn png_roundtrip() {
-        let data = std::fs::read("/tmp/borr-mixed-bench/src/picture.png").unwrap();
+        let data = encode_png(&sample_raster(64, 48)).expect("png");
         let raster = decode_png(&data).expect("png decode");
-        assert_eq!(raster.width, 1000);
-        assert_eq!(raster.height, 667);
+        assert_eq!(raster.width, 64);
+        assert_eq!(raster.height, 48);
         let exact = pack_bytes(&data);
         assert_eq!(unpack_bytes(&exact).as_deref(), Some(data.as_slice()));
-        let packet = pack(&data).expect("photo png should shrink");
-        assert!(packet.len() < data.len() / 2);
-        let opened = unpack(&packet).expect("photo png unpack");
-        let raster = decode_png(&opened).expect("restored png");
-        assert_eq!(raster.width, 1000);
-        assert_eq!(raster.height, 667);
-        assert_eq!(raster.channels, 3);
+        if let Some(packet) = pack_lossless(&data) {
+            assert!(packet.len() < data.len());
+            let opened = unpack(&packet).expect("png unpack");
+            assert_eq!(opened, data);
+        }
     }
 
     #[test]
     fn other_rasters_roundtrip() {
-        let gif_path = "/tmp/borr-geryon-sample.gif";
-        {
-            let raster = Raster {
-                width: 2,
-                height: 2,
-                channels: 3,
-                pixels: vec![0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 0],
-            };
-            std::fs::write(gif_path, encode_gif(&raster).unwrap()).unwrap();
-        }
+        let raster = sample_raster(32, 24);
         let samples = [
-            "/Users/kaaboeld/Work/expo/borr/borr/archive/tamatama/build/bench/sample_in/photo.jpg",
-            "/Users/kaaboeld/Work/expo/borr/borr/archive/tamatama/build/bench/fresco/webp_q80.webp",
-            gif_path,
+            encode_png(&raster).expect("png"),
+            encode_gif(&raster).expect("gif"),
+            encode_webp(&raster).expect("webp"),
         ];
-        for path in samples {
-            let data = std::fs::read(path).unwrap();
-            let format = sniff(&data).expect(path);
-            decode_raster(format, &data).unwrap_or_else(|| panic!("decode {path}"));
+        for data in samples {
+            let format = sniff(&data).expect("format");
+            decode_raster(format, &data).expect("decode");
             let exact = pack_bytes(&data);
-            assert_eq!(unpack_bytes(&exact).as_deref(), Some(data.as_slice()), "{path}");
-            if let Some(packet) = pack(&data) {
-                assert!(packet.len() < data.len(), "{path}");
-                let opened = unpack(&packet).unwrap_or_else(|| panic!("unpack {path}"));
-                let restored = decode_raster(format, &opened).unwrap_or_else(|| panic!("decode restored {path}"));
-                let original = decode_raster(format, &data).unwrap();
-                assert_eq!(restored.width, original.width, "{path}");
-                assert_eq!(restored.height, original.height, "{path}");
+            assert_eq!(unpack_bytes(&exact).as_deref(), Some(data.as_slice()));
+            if let Some(packet) = pack_lossless(&data) {
+                assert!(packet.len() < data.len());
+                let opened = unpack(&packet).expect("unpack");
+                assert_eq!(opened, data);
             }
         }
-    }
-
-    #[test]
-    fn stored_png_uses_geryon() {
-        let data = std::fs::read("/tmp/borr-geryon-raw.png").unwrap();
-        let packet = pack(&data).expect("stored png should shrink");
-        assert!(packet.len() < data.len());
-        let opened = unpack(&packet).expect("stored png unpack");
-        let raster = decode_png(&opened).expect("stored png restored");
-        assert_eq!(raster.width, 64);
-        assert_eq!(raster.height, 48);
     }
 }

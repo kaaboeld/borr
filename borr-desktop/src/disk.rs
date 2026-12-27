@@ -25,10 +25,10 @@ pub struct UnpackReport {
 
 pub fn pack_path(input: &Path, output: &Path, password: &str) -> Result<PackReport, BorrError> {
     if password.is_empty() {
-        return Err(BorrError::Usage("нужен --key".into()));
+        return Err(BorrError::Usage("need --key".into()));
     }
     if output == input {
-        return Err(BorrError::Usage("выход совпадает со входом".into()));
+        return Err(BorrError::Usage("output is the same as input".into()));
     }
     let members = read_tree(input)?;
     let prepared = seal::prepare(password)?;
@@ -37,7 +37,7 @@ pub fn pack_path(input: &Path, output: &Path, password: &str) -> Result<PackRepo
     let packed_inner = tree::pack_members(&members);
     crate::sense::set_key(None);
     crate::codec::set_alli_seed(None);
-    let (plain, packed) = packed_inner.map_err(BorrError::Format)?;
+    let plain = packed_inner.map_err(BorrError::Format)?;
     let sealed = seal::seal_prepared(&plain, &prepared)?;
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {
@@ -45,41 +45,17 @@ pub fn pack_path(input: &Path, output: &Path, password: &str) -> Result<PackRepo
         }
     }
     fs::write(output, &sealed)?;
-    let mut lines = Vec::new();
-    for member in &packed {
-        lines.push(format!(
-            "{}  {}  {} → {} байт",
-            member.path, member.codec, member.raw_len, member.stored
-        ));
-    }
-    let (structure, lexical, bytes, stitch) = crate::codec::phlegethon_sizes();
-    if structure + lexical + bytes + stitch > 0 {
-        lines.push(format!(
-            "фокус структура: {structure} байт; лексика: {lexical} байт; байты: {bytes} байт; сшивка: {stitch} байт"
-        ));
-    }
-    let (covered, total) = crate::codec::acheron_cover();
-    if total > 0 {
-        let percent = covered as f64 * 100.0 / total as f64;
-        lines.push(format!(
-            "покрытие модели: {covered} из {total} байт ({percent:.1}%)"
-        ));
-    }
-    for (pass, size, hash) in crate::codec::lethe_report() {
-        lines.push(format!(
-            "проход {pass}: {size} байт  sha256={}",
-            hash.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
-        ));
-    }
-    lines.push(format!("архив: {}", output.display()));
-    lines.push(format!("размер: {} байт", sealed.len()));
-    lines.push("печать: AES-256-CTR и HMAC-SHA256, ключ из PBKDF2".into());
+    let lines = vec![
+        format!("archive: {}", output.display()),
+        format!("size: {} bytes", sealed.len()),
+        "seal: AES-256-CTR and HMAC-SHA256, key from PBKDF2".into(),
+    ];
     Ok(PackReport { output: output.to_path_buf(), bytes: sealed.len() as u64, lines })
 }
 
 pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<UnpackReport, BorrError> {
     if password.is_empty() {
-        return Err(BorrError::Usage("нужен --key".into()));
+        return Err(BorrError::Usage("need --key".into()));
     }
     fs::create_dir_all(dest)?;
     let log_path = dest.join("unpack.log");
@@ -91,7 +67,7 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
             return Err(err.into());
         }
     };
-    log.line("read", &format!("{} байт  {}", blob.len(), archive.display()));
+    log.line("read", &format!("{} bytes  {}", blob.len(), archive.display()));
     let header = match seal::open_header(&blob) {
         Ok(header) => header,
         Err(err) => {
@@ -113,15 +89,15 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
     let plain = match seal::open(&blob, password) {
         Ok(plain) => plain,
         Err(err) => {
-            log.line("decrypt", "отказ: подлинность не сошлась");
+            log.line("decrypt", "failed: authenticity check did not match");
             return Err(err);
         }
     };
-    log.line("decrypt", &format!("ok  открыто {} байт рецепта", plain.len()));
+    log.line("decrypt", &format!("ok  opened {} recipe bytes", plain.len()));
     let key = match seal::key_from_password(&blob, password) {
         Ok(key) => key,
         Err(err) => {
-            log.line("kdf", "отказ");
+            log.line("kdf", "failed");
             return Err(err);
         }
     };
@@ -147,11 +123,11 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
             1 => {
                 fs::create_dir_all(&path)?;
                 set_mode(&path, member.mode)?;
-                log.line("entry", &format!("{}  каталог  mode={:04o}", member.path, member.mode));
+                log.line("entry", &format!("{}  directory  mode={:04o}", member.path, member.mode));
             }
             2 => {
                 write_symlink(&path, &member.bytes)?;
-                log.line("entry", &format!("{}  ссылка", member.path));
+                log.line("entry", &format!("{}  symlink", member.path));
                 files.push(member.path.clone());
             }
             _ => {
@@ -159,7 +135,7 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
                 set_mode(&path, member.mode)?;
                 log.line(
                     "entry",
-                    &format!("{}  файл  {} байт  mode={:04o}", member.path, member.bytes.len(), member.mode),
+                    &format!("{}  file  {} bytes  mode={:04o}", member.path, member.bytes.len(), member.mode),
                 );
                 files.push(member.path.clone());
             }
@@ -171,7 +147,7 @@ pub fn unpack_path(archive: &Path, dest: &Path, password: &str) -> Result<Unpack
             &format!("{}  sha256={}  anchor={}", check.path, check.sha256, check.anchor),
         );
     }
-    log.line("done", &format!("файлов {}", files.len()));
+    log.line("done", &format!("{} files", files.len()));
     Ok(UnpackReport { output: dest.to_path_buf(), log_path, files })
 }
 
@@ -182,7 +158,7 @@ struct Log {
 impl Log {
     fn create(path: &Path) -> Result<Self, BorrError> {
         let mut log = Self { file: File::create(path)? };
-        log.line("start", "borr-unpack");
+        log.line("start", "borr unpack");
         Ok(log)
     }
 
@@ -212,7 +188,7 @@ fn read_tree(input: &Path) -> Result<Vec<Member>, BorrError> {
         }]);
     }
     if !meta.is_dir() {
-        return Err(BorrError::Format("вход не файл и не папка".into()));
+        return Err(BorrError::Format("input is not a file or a folder".into()));
     }
     let mut members = Vec::new();
     walk(input, input, &mut members)?;
@@ -263,7 +239,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Member>) -> Result<(), BorrError>
 fn file_name(path: &Path) -> Result<String, BorrError> {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| BorrError::Format("нет имени файла".into()))
+        .ok_or_else(|| BorrError::Format("missing file name".into()))
 }
 
 fn mode_of(meta: &fs::Metadata) -> u32 {

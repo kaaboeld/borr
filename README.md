@@ -1,12 +1,12 @@
 # BORR
 
-BORR keeps the meaning of a file and writes one sealed archive. The key is required to pack and to open.
+BORR seals a file or a folder into one archive. The key is required to pack and to open.
 
 ## What BORR does
 
-BORR is a procedural archiver. It stores what the content means, then seals the archive. A text file of 2.10 MB becomes 0.15 MB. On the same text, 7-zip writes 0.62 MB and ZIP writes 0.79 MB.
+Exact mode is the default. The file you open is the file you packed. Meaning mode is optional: it keeps the sense of text and rebuilds the rest, so the wording and the picture bytes may change.
 
-Text restore keeps the meaning. The wording may change. On the combined set of text, PNG, WAV, and MP4, the archive is 3.37 MB from 15.15 MB. 7-zip writes 11.32 MB and ZIP writes 12.06 MB. Image and video restore a file of the same format. Audio stays byte-identical.
+On the published Meaning test set, a text file of 2.10 MB becomes 0.15 MB. On the same text, 7-zip writes 0.62 MB and ZIP writes 0.79 MB. Those Meaning numbers are lossy. Exact mode is lossless.
 
 ## Privacy and the key
 
@@ -18,7 +18,7 @@ The sealed file uses AES-256-CTR and HMAC-SHA256. The key is derived from the pa
 
 ## The passage
 
-The core is named after Dante. Each layer keeps a different part of the meaning.
+The core is named after Dante. Each layer keeps a different part of the archive.
 
 - **Styx** is the meaning capsule. It holds the rule that restores the content.
 - **Charon** carries the stream across Styx. The tokens are the fare.
@@ -50,7 +50,7 @@ One program does the work. `borr pack` packs. `borr unpack` unpacks.
 ### Pack
 
 ```sh
-borr pack <path> [--key <password>] [--out file.borr]
+borr pack <path> [--key <password>] [--out file.borr] [--video original|1-9] [--text exact|meaning]
 ```
 
 Without `--key`, BORR makes a new random key and prints it once, after packing. It does not keep the key. With `--key`, BORR uses your own. The path may be a file or a folder. If you omit `--out`, BORR writes `<name>.borr` next to the source. The packer writes only the archive.
@@ -82,7 +82,7 @@ borr pack --help
 borr unpack --help
 ```
 
-Flags may be written as `--key value` or `--key=value`, and the same for `--out`, `--video`, and `--text`. `--video original` keeps the source video. `--video 1` to `--video 9` re-encodes it. `--text progressive` compresses the meaning of text and is the default. `--text asis` keeps the text as packed. An empty key is rejected. A wrong key does not open the archive.
+Flags may be written as `--key value` or `--key=value`, and the same for `--out`, `--video`, and `--text`. `--video original` keeps the source video and is the default. `--video 1` to `--video 9` re-encodes it. `--text exact` keeps the original bytes and is the default. `--text meaning` compresses the meaning of text. An empty key is rejected. A wrong key does not open the archive.
 
 ### Result and limits
 

@@ -9,16 +9,16 @@ use std::cell::{Cell, RefCell};
 
 thread_local! {
     static SENSE_KEY: RefCell<String> = const { RefCell::new(String::new()) };
-    static TEXT_PROGRESSIVE: Cell<bool> = const { Cell::new(true) };
+    static TEXT_MEANING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Default keeps the semantic text pack. False stores the source text bytes.
-pub fn set_text_progressive(on: bool) {
-    TEXT_PROGRESSIVE.with(|slot| slot.set(on));
+/// Default stores the source text bytes. True keeps the semantic text pack.
+pub fn set_text_meaning(on: bool) {
+    TEXT_MEANING.with(|slot| slot.set(on));
 }
 
-pub fn text_progressive() -> bool {
-    TEXT_PROGRESSIVE.with(|slot| slot.get())
+pub fn text_meaning() -> bool {
+    TEXT_MEANING.with(|slot| slot.get())
 }
 
 pub fn set_key(key: Option<&str>) {

@@ -26,24 +26,14 @@ pub(crate) fn reset_match_index() {
     MATCH_INDEX.with(|slot| *slot.borrow_mut() = MatchIndex::new());
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct MatchHit {
-    pub layer: u8,
-    pub pos: u32,
-    pub len: u16,
-    pub dist: u32,
-}
-
 struct MatchIndex {
     tables: std::collections::HashMap<(u64, usize), std::sync::Arc<MatchTable>>,
-    hits: Vec<MatchHit>,
 }
 
 impl MatchIndex {
     fn new() -> Self {
         Self {
             tables: std::collections::HashMap::new(),
-            hits: Vec::new(),
         }
     }
 }
@@ -537,19 +527,6 @@ fn state_short(state: usize) -> usize {
     if state < 7 { 9 } else { 11 }
 }
 
-#[inline(always)]
-fn tick_ns() -> u64 {
-    let value: u64;
-    unsafe {
-        core::arch::asm!(
-            "mrs {value}, cntvct_el0",
-            value = out(reg) value,
-            options(nomem, nostack, preserves_flags)
-        );
-    }
-    value
-}
-
 fn hash4(data: &[u8], pos: usize) -> usize {
     let value = data[pos] as u32
         | ((data[pos + 1] as u32) << 8)
@@ -562,11 +539,11 @@ fn hash8(word: u64) -> usize {
     (word.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - HASH_BITS)) as usize
 }
 
-fn canto_chain(data: &[u8], layer: u8, hits: &mut Vec<MatchHit>) -> MatchTable {
-    canto_span(data, 0, data.len(), layer, hits)
+fn canto_chain(data: &[u8]) -> MatchTable {
+    canto_span(data, 0, data.len())
 }
 
-fn canto_span(data: &[u8], base: usize, len: usize, layer: u8, hits: &mut Vec<MatchHit>) -> MatchTable {
+fn canto_span(data: &[u8], base: usize, len: usize) -> MatchTable {
     let n = data.len();
     let end = base + len;
     let mut head = vec![u32::MAX; HASH_SIZE];
@@ -628,20 +605,12 @@ fn canto_span(data: &[u8], base: usize, len: usize, layer: u8, hits: &mut Vec<Ma
             son[ptr0] = u32::MAX;
             son[ptr1] = u32::MAX;
         }
-        if best_len >= MIN_MATCH {
-            hits.push(MatchHit {
-                layer,
-                pos: local as u32,
-                len: best_len as u16,
-                dist: best_dist,
-            });
-        }
     }
     start[len] = filled;
     MatchTable { start, items }
 }
 
-fn index_streams(streams: &[(u8, &[u8])]) -> Vec<((u64, usize), MatchTable, Vec<MatchHit>)> {
+fn index_streams(streams: &[&[u8]]) -> Vec<((u64, usize), MatchTable)> {
     if streams.is_empty() {
         return Vec::new();
     }
@@ -653,11 +622,7 @@ fn index_streams(streams: &[(u8, &[u8])]) -> Vec<((u64, usize), MatchTable, Vec<
     if workers == 1 {
         return streams
             .iter()
-            .map(|(layer, data)| {
-                let mut hits = Vec::new();
-                let table = canto_chain(data, *layer, &mut hits);
-                (stream_hash(data), table, hits)
-            })
+            .map(|data| (stream_hash(data), canto_chain(data)))
             .collect();
     }
     let chunk = streams.len().div_ceil(workers);
@@ -666,11 +631,7 @@ fn index_streams(streams: &[(u8, &[u8])]) -> Vec<((u64, usize), MatchTable, Vec<
         for part in streams.chunks(chunk) {
             handles.push(scope.spawn(move || {
                 part.iter()
-                    .map(|(layer, data)| {
-                        let mut hits = Vec::new();
-                        let table = canto_chain(data, *layer, &mut hits);
-                        (stream_hash(data), table, hits)
-                    })
+                    .map(|data| (stream_hash(data), canto_chain(data)))
                     .collect::<Vec<_>>()
             }));
         }
@@ -682,27 +643,22 @@ fn index_streams(streams: &[(u8, &[u8])]) -> Vec<((u64, usize), MatchTable, Vec<
 }
 
 pub(crate) fn build_match_index(streams: &[(u8, Vec<u8>)]) {
-    let _timer = crate::codec::FnTimer::start(
-        &crate::codec::FN_CANTO_NS,
-        &crate::codec::FN_CANTO_N,
-    );
-    let mut unique: Vec<(u8, &[u8])> = Vec::new();
+    let mut unique: Vec<&[u8]> = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    for (layer, data) in streams {
+    for (_layer, data) in streams {
         if data.len() < MIN_MATCH {
             continue;
         }
         let key = stream_hash(data);
         if seen.insert(key) {
-            unique.push((*layer, data.as_slice()));
+            unique.push(data.as_slice());
         }
     }
     let built = index_streams(&unique);
     MATCH_INDEX.with(|slot| {
         let mut index = slot.borrow_mut();
-        for (key, table, hits) in built {
+        for (key, table) in built {
             index.tables.insert(key, std::sync::Arc::new(table));
-            index.hits.extend(hits);
         }
     });
 }
@@ -712,31 +668,12 @@ fn table_for(data: &[u8]) -> std::sync::Arc<MatchTable> {
     if let Some(hit) = MATCH_INDEX.with(|slot| slot.borrow().tables.get(&key).cloned()) {
         return hit;
     }
-    let _timer = crate::codec::FnTimer::start(
-        &crate::codec::FN_CANTO_NS,
-        &crate::codec::FN_CANTO_N,
-    );
-    let mut hits = Vec::new();
-    let table = std::sync::Arc::new(canto_chain(data, 255, &mut hits));
+    let table = std::sync::Arc::new(canto_chain(data));
     MATCH_INDEX.with(|slot| {
         let mut index = slot.borrow_mut();
         index.tables.insert(key, table.clone());
-        index.hits.extend(hits);
     });
     table
-}
-
-pub(crate) fn match_hit_count() -> usize {
-    MATCH_INDEX.with(|slot| {
-        let index = slot.borrow();
-        let mut layers = 0u32;
-        for hit in &index.hits {
-            layers |= 1u32 << (hit.layer.min(31));
-            let _ = (hit.pos, hit.len, hit.dist);
-        }
-        let _ = layers;
-        index.hits.len()
-    })
 }
 
 fn len_bits(len: usize) -> u32 {
@@ -806,10 +743,6 @@ pub(crate) fn pack(data: &[u8]) -> Vec<u8> {
 }
 
 fn dante(data: &[u8], book: &[u8]) -> Vec<u8> {
-    let _timer = crate::codec::FnTimer::start(
-        &crate::codec::FN_DANTE_NS,
-        &crate::codec::FN_DANTE_N,
-    );
     let n = data.len();
     let mut buf = Vec::with_capacity(book.len() + n);
     buf.extend_from_slice(book);

@@ -10,15 +10,15 @@ PATH="${HOME}/.cargo/bin:/usr/local/bin:/opt/homebrew/bin:${PATH}"
 export PATH
 
 if ! command -v cargo >/dev/null 2>&1; then
-  echo "cargo не найден. Установите Rust: https://rustup.rs" >&2
+  echo "cargo not found. Install Rust: https://rustup.rs" >&2
   exit 2
 fi
 if ! command -v swiftc >/dev/null 2>&1; then
-  echo "swiftc не найден. Нужны инструменты Xcode для десктоп-приложения." >&2
+  echo "swiftc not found. Xcode tools are required for the desktop app." >&2
   exit 2
 fi
 
-echo "сборка BORR ${VERSION}"
+echo "building BORR ${VERSION}"
 cargo build --manifest-path "$CRATE/Cargo.toml" --release --bin borr
 
 TARGET_DIR=$(cargo metadata --manifest-path "$CRATE/Cargo.toml" --no-deps --format-version 1 \
@@ -39,18 +39,15 @@ pathlib.Path(dest).write_text(text, encoding="utf-8")
 PY
 swiftc -O -o "$APP/Contents/MacOS/BORR" "$MACOS/BORR.swift" -framework AppKit
 cp "$CRATE/release/borr" "$APP/Contents/Resources/borr"
+if [ -f "$MACOS/AppIcon.icns" ]; then
+  cp "$MACOS/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 chmod +x "$APP/Contents/MacOS/BORR" "$APP/Contents/Resources/borr"
 if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep -s - "$APP" >/dev/null
 fi
 
-if [ -d "$ROOT/../site" ]; then
-  mkdir -p "$ROOT/../site/bin"
-  cp "$CRATE/release/borr" "$ROOT/../site/bin/borr"
-  chmod +x "$ROOT/../site/bin/borr"
-fi
-
-echo "готово:"
+echo "ready:"
 echo "  $CRATE/release/borr"
 echo "  $APP"
 "$CRATE/release/borr" --version

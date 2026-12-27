@@ -7,120 +7,6 @@ const MAGIC: &[u8; 4] = b"KAZ1";
 const TOP: u32 = 1 << 24;
 const SHARE_CAP: u32 = 1 << 14;
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
-
-pub(crate) static FN_CIRCLES_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_PURGATORIO_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_PARADISO_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_CANTO_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_DANTE_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_CIRCLES_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_PURGATORIO_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_PARADISO_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_CANTO_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FN_DANTE_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_POS_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_CAND_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_CMP_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_HASH_NS: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_POS_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_CAND_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_CMP_N: AtomicU64 = AtomicU64::new(0);
-pub(crate) static FM_HASH_N: AtomicU64 = AtomicU64::new(0);
-
-pub(crate) struct FnTimer {
-    start: Instant,
-    ns: &'static AtomicU64,
-}
-
-impl FnTimer {
-    pub(crate) fn start(ns: &'static AtomicU64, n: &'static AtomicU64) -> Self {
-        n.fetch_add(1, Ordering::Relaxed);
-        Self {
-            start: Instant::now(),
-            ns,
-        }
-    }
-}
-
-impl Drop for FnTimer {
-    fn drop(&mut self) {
-        self.ns
-            .fetch_add(self.start.elapsed().as_nanos() as u64, Ordering::Relaxed);
-    }
-}
-
-pub(crate) fn reset_fn_timers() {
-    for slot in [
-        &FN_CIRCLES_NS,
-        &FN_PURGATORIO_NS,
-        &FN_PARADISO_NS,
-        &FN_CANTO_NS,
-        &FN_DANTE_NS,
-        &FN_CIRCLES_N,
-        &FN_PURGATORIO_N,
-        &FN_PARADISO_N,
-        &FN_CANTO_N,
-        &FN_DANTE_N,
-        &FM_POS_NS,
-        &FM_CAND_NS,
-        &FM_CMP_NS,
-        &FM_HASH_NS,
-        &FM_POS_N,
-        &FM_CAND_N,
-        &FM_CMP_N,
-        &FM_HASH_N,
-    ] {
-        slot.store(0, Ordering::Relaxed);
-    }
-}
-
-pub(crate) fn dump_fn_timers() {
-    let rows = [
-        ("circles", &FN_CIRCLES_NS, &FN_CIRCLES_N),
-        ("purgatorio", &FN_PURGATORIO_NS, &FN_PURGATORIO_N),
-        ("canto", &FN_CANTO_NS, &FN_CANTO_N),
-        ("paradiso", &FN_PARADISO_NS, &FN_PARADISO_N),
-        ("dante", &FN_DANTE_NS, &FN_DANTE_N),
-    ];
-    for (name, ns, n) in rows {
-        let nanos = ns.load(Ordering::Relaxed);
-        let calls = n.load(Ordering::Relaxed);
-        eprintln!(
-            "{name} calls={calls} time={:.6}s",
-            nanos as f64 / 1_000_000_000.0
-        );
-    }
-    let cycles = [
-        ("canto.pos_loop", &FM_POS_NS, &FM_POS_N),
-        ("canto.cand_loop", &FM_CAND_NS, &FM_CAND_N),
-        ("canto.byte_cmp", &FM_CMP_NS, &FM_CMP_N),
-        ("canto.hash", &FM_HASH_NS, &FM_HASH_N),
-    ];
-    for (name, ns, n) in cycles {
-        let nanos = ns.load(Ordering::Relaxed);
-        let calls = n.load(Ordering::Relaxed);
-        eprintln!(
-            "{name} calls={calls} time={:.6}s",
-            nanos as f64 / 1_000_000_000.0
-        );
-    }
-    let pos = FM_POS_NS.load(Ordering::Relaxed);
-    let cand = FM_CAND_NS.load(Ordering::Relaxed);
-    let cmp = FM_CMP_NS.load(Ordering::Relaxed);
-    let hash = FM_HASH_NS.load(Ordering::Relaxed);
-    eprintln!(
-        "canto.pos_exclusive time={:.6}s",
-        pos.saturating_sub(cand).saturating_sub(hash) as f64 / 1_000_000_000.0
-    );
-    eprintln!(
-        "canto.cand_exclusive time={:.6}s",
-        cand.saturating_sub(cmp) as f64 / 1_000_000_000.0
-    );
-    eprintln!("canto.hits={}", crate::windowpack::match_hit_count());
-}
-
 thread_local! {
     static ALLI_SEED: std::cell::Cell<Option<[u8; 32]>> = const { std::cell::Cell::new(None) };
 }
@@ -1608,7 +1494,6 @@ fn share_key(data: &[u8], mix: bool) -> (bool, u64, usize) {
 }
 
 fn purgatorio(data: &[u8], mix: bool) -> Vec<u8> {
-    let _timer = FnTimer::start(&FN_PURGATORIO_NS, &FN_PURGATORIO_N);
     let key = share_key(data, mix);
     if let Some(hit) = SHARE_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
         return hit;
@@ -4413,7 +4298,6 @@ fn packed_or_raw(raw: &[u8]) -> Vec<u8> {
 }
 
 fn circles(data: &[u8]) -> Option<Vec<u8>> {
-    let _timer = FnTimer::start(&FN_CIRCLES_NS, &FN_CIRCLES_N);
     if !looks_text_bytes(data) {
         return None;
     }
@@ -8272,7 +8156,6 @@ pub(crate) fn norm_unwrap(blob: &[u8]) -> Option<Vec<u8>> {
 
 // Данте перебирает слоты и оставляет приор с более коротким остатком.
 fn paradiso(data: &[u8]) -> Option<Vec<u8>> {
-    let _timer = FnTimer::start(&FN_PARADISO_NS, &FN_PARADISO_N);
     if data.is_empty() {
         return None;
     }

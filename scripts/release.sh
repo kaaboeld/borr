@@ -24,12 +24,12 @@ usage() {
   cat <<'EOF'
 scripts/release.sh <patch|minor|major|X.Y.Z> [--dry-run] [--push] [--github]
 
-Собирает git-релиз:
-  1. поднимает VERSION и Cargo.toml
-  2. переносит Unreleased в CHANGELOG.md и дописывает коммиты с прошлого тега
-  3. собирает CLI borr и десктоп-приложение BORR.app
-  4. создаёт коммит и тег vX.Y.Z
-  5. кладёт архив и SHA256SUMS в dist/
+Builds a git release:
+  1. bumps VERSION and Cargo.toml
+  2. moves Unreleased into CHANGELOG.md and appends commits since the last tag
+  3. builds the CLI borr and the desktop app BORR.app
+  4. creates a commit and the tag vX.Y.Z
+  5. writes the archives and SHA256SUMS to dist/
 EOF
 }
 
@@ -55,7 +55,7 @@ while [ $# -gt 0 ]; do
       if printf '%s' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
         BUMP=$1
       else
-        echo "неизвестный аргумент: $1" >&2
+        echo "unknown argument: $1" >&2
         usage >&2
         exit 2
       fi
@@ -70,13 +70,13 @@ if [ -z "$BUMP" ]; then
 fi
 
 if [ ! -f "$ROOT/VERSION" ]; then
-  echo "нет файла VERSION" >&2
+  echo "missing VERSION" >&2
   exit 2
 fi
 
 CURRENT=$(tr -d '[:space:]' < "$ROOT/VERSION")
 if ! printf '%s' "$CURRENT" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-  echo "VERSION должен быть X.Y.Z, сейчас: $CURRENT" >&2
+  echo "VERSION must be X.Y.Z, now: $CURRENT" >&2
   exit 2
 fi
 
@@ -100,32 +100,32 @@ TODAY=$(date +%Y-%m-%d)
 TAG="v$NEXT"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "текущая версия: $CURRENT"
-  echo "следующая версия: $NEXT"
-  echo "тег: $TAG"
-  echo "дата: $TODAY"
-  echo "dry-run: файлы, git и dist не меняются"
+  echo "current version: $CURRENT"
+  echo "next version: $NEXT"
+  echo "tag: $TAG"
+  echo "date: $TODAY"
+  echo "dry-run: files, git, and dist are unchanged"
   exit 0
 fi
 
 if ! command -v git >/dev/null 2>&1; then
-  echo "git не найден" >&2
+  echo "git not found" >&2
   exit 2
 fi
 
 if ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  echo "каталог ещё не git-репозиторий. Сначала: git init" >&2
+  echo "this directory is not a git repository. Run: git init" >&2
   exit 2
 fi
 
 if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
-  echo "рабочее дерево не чистое. Закоммитьте или уберите изменения перед релизом." >&2
+  echo "the working tree is not clean. Commit or stash changes before a release." >&2
   git -C "$ROOT" status --short >&2
   exit 2
 fi
 
 if git -C "$ROOT" rev-parse "$TAG" >/dev/null 2>&1; then
-  echo "тег $TAG уже существует" >&2
+  echo "tag $TAG already exists" >&2
   exit 2
 fi
 
@@ -141,34 +141,14 @@ cargo = root / "borr-desktop" / "Cargo.toml"
 text = cargo.read_text(encoding="utf-8")
 text, n = re.subn(r'(?m)^version = "[^"]+"', f'version = "{nxt}"', text, count=1)
 if n != 1:
-    raise SystemExit("не удалось обновить version в Cargo.toml")
+    raise SystemExit("could not update version in Cargo.toml")
 cargo.write_text(text, encoding="utf-8")
 
 changelog = root / "CHANGELOG.md"
 body = changelog.read_text(encoding="utf-8")
 unreleased = "## [Unreleased]"
 if unreleased not in body:
-    raise SystemExit("в CHANGELOG.md нет секции [Unreleased]")
-
-# Collect commit subjects since the previous tag, if git history exists.
-notes = []
-try:
-    import subprocess
-    last = subprocess.run(
-        ["git", "-C", str(root), "describe", "--tags", "--abbrev=0"],
-        check=False, capture_output=True, text=True,
-    )
-    range_spec = f"{last.stdout.strip()}..HEAD" if last.returncode == 0 and last.stdout.strip() else "HEAD"
-    log = subprocess.run(
-        ["git", "-C", str(root), "log", range_spec, "--pretty=format:%s"],
-        check=False, capture_output=True, text=True,
-    )
-    for line in log.stdout.splitlines():
-        subject = line.strip()
-        if subject and not subject.startswith("Release "):
-            notes.append(f"- {subject}")
-except Exception:
-    notes = []
+    raise SystemExit("CHANGELOG.md has no [Unreleased] section")
 
 head, tail = body.split(unreleased, 1)
 # tail starts after the Unreleased heading; keep its body until the next version heading
@@ -181,12 +161,6 @@ section_lines = [f"## [{nxt}] - {today}", ""]
 cleaned = unreleased_body.strip()
 if cleaned:
     section_lines.append(cleaned)
-    section_lines.append("")
-if notes:
-    if "### Changed" not in cleaned and "### Added" not in cleaned and "### Fixed" not in cleaned:
-        section_lines.append("### Changed")
-        section_lines.append("")
-    section_lines.extend(notes)
     section_lines.append("")
 
 new_body = (
@@ -217,7 +191,7 @@ text, n = re.subn(
     count=1,
 )
 if n != 1:
-    raise SystemExit("не удалось обновить version в Cargo.lock")
+    raise SystemExit("could not update version in Cargo.lock")
 path.write_text(text, encoding="utf-8")
 PY
 
@@ -254,7 +228,7 @@ fi
 
 if [ "$DO_GITHUB" -eq 1 ]; then
   if ! command -v gh >/dev/null 2>&1; then
-    echo "gh не найден, GitHub Release не создан" >&2
+    echo "gh not found, GitHub Release was not created" >&2
     exit 2
   fi
   NOTES=$(python3 - "$ROOT/CHANGELOG.md" "$NEXT" <<'PY'
@@ -268,8 +242,8 @@ PY
   gh release create "$TAG" "$CLI_ARCHIVE" "$DESKTOP_ARCHIVE" "$DIST/SHA256SUMS" --title "BORR $NEXT" --notes "$NOTES"
 fi
 
-echo "релиз $NEXT готов"
-echo "  тег: $TAG"
+echo "release $NEXT is ready"
+echo "  tag: $TAG"
 echo "  CLI: $CLI_ARCHIVE"
 echo "  desktop: $DESKTOP_ARCHIVE"
-echo "  суммы: $DIST/SHA256SUMS"
+echo "  sums: $DIST/SHA256SUMS"

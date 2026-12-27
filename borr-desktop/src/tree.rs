@@ -18,24 +18,17 @@ pub struct Member {
     pub bytes: Vec<u8>,
 }
 
-pub struct PackedMember {
-    pub path: String,
-    pub codec: &'static str,
-    pub raw_len: u64,
-    pub stored: u64,
-}
-
-pub fn pack_members(members: &[Member]) -> Result<(Vec<u8>, Vec<PackedMember>), String> {
+pub fn pack_members(members: &[Member]) -> Result<Vec<u8>, String> {
     pack_members_with(members, EncodeMode::Auto)
 }
 
-pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<(Vec<u8>, Vec<PackedMember>), String> {
+pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<Vec<u8>, String> {
     let key = crate::sense::current_key();
     let mut ordered = Vec::with_capacity(members.len());
     for member in members {
         let mut stored = member.clone();
         if member.kind == 0 {
-            if crate::sense::text_progressive() {
+            if crate::sense::text_meaning() {
                 if let Some((blob, _)) = crate::sense::pack_text(&member.bytes, &key) {
                     stored.bytes = blob;
                 } else if let Some(blob) = crate::geryon::pack(&member.bytes) {
@@ -43,7 +36,7 @@ pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<
                 } else if let Some(blob) = crate::reel::pack(&member.bytes) {
                     stored.bytes = blob;
                 }
-            } else if let Some(blob) = crate::geryon::pack(&member.bytes) {
+            } else if let Some(blob) = crate::geryon::pack_lossless(&member.bytes) {
                 stored.bytes = blob;
             } else if let Some(blob) = crate::reel::pack(&member.bytes) {
                 stored.bytes = blob;
@@ -54,11 +47,10 @@ pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<
     ordered.sort_by(|a, b| a.path.cmp(&b.path));
     let mut body = Vec::new();
     let mut previous = Vec::new();
-    let mut report = Vec::new();
     let mut encoded = Vec::new();
     for member in &ordered {
         if member.path.is_empty() || member.path.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
-            return Err(format!("плохой путь {}", member.path));
+            return Err(format!("bad path {}", member.path));
         }
         let path = member.path.as_bytes();
         let keep = previous.iter().zip(path).take_while(|(a, b)| a == b).count();
@@ -68,12 +60,13 @@ pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<
             && (material.starts_with(b"VDF1")
                 || material.starts_with(b"VQL1")
                 || (material.starts_with(b"VRL1") && matches!(material.get(4), Some(&3) | Some(&4))));
-        let (mut codec, mut pred, mut stride, mut bias, mut payload, name) = if video_deflate {
-            (0, 0, 0, 0, material.clone(), "store")
+        let (mut codec, mut pred, mut stride, mut bias, mut payload) = if video_deflate {
+            (0, 0, 0, 0, material.clone())
         } else if member.kind == 0 {
-            encode_bytes_mode(&material, mode)
+            let (codec, pred, stride, bias, payload, _name) = encode_bytes_mode(&material, mode);
+            (codec, pred, stride, bias, payload)
         } else {
-            (0, 0, 0, 0, if member.kind == 2 { member.bytes.clone() } else { Vec::new() }, "dir")
+            (0, 0, 0, 0, if member.kind == 2 { member.bytes.clone() } else { Vec::new() })
         };
         if member.kind == 0 && !video_deflate && payload.len() > material.len() {
             codec = 0;
@@ -97,18 +90,11 @@ pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<
         body.extend_from_slice(suffix);
         body.extend_from_slice(&payload);
         previous = path.to_vec();
-        report.push(PackedMember {
-            path: member.path.clone(),
-            codec: if member.kind == 0 { name } else if member.kind == 2 { "link" } else { "dir" },
-            raw_len: raw_len as u64,
-            stored: payload.len() as u64,
-        });
         encoded.push((codec, payload, material, member.kind));
     }
     let mut manifest = b"MEM1".to_vec();
     manifest.extend_from_slice(&(ordered.len() as u16).to_be_bytes());
-    for (_codec, payload, bytes, kind) in &encoded {
-        let _ = payload;
+    for (_codec, _payload, bytes, kind) in &encoded {
         let layers: &[u8] = &[1];
         let hard = if *kind == 0 {
             sha256(bytes)
@@ -144,7 +130,7 @@ pub(crate) fn pack_members_with(members: &[Member], mode: EncodeMode) -> Result<
             blob = normed;
         }
     }
-    Ok((blob, report))
+    Ok(blob)
 }
 
 fn is_word_piece(piece: &[u8]) -> bool {
@@ -274,63 +260,63 @@ fn pack_prefix(members: &[Member]) -> Option<Vec<u8>> {
 
 fn unpack_prefix(blob: &[u8]) -> Result<Opened, String> {
     if blob.len() < 7 || &blob[..4] != MAGIC || blob[4] != VERSION_PREFIX {
-        return Err("внутри печати нет рецепта BORR".into());
+        return Err("the seal does not contain a BORR recipe".into());
     }
     let count = u16::from_be_bytes(blob[5..7].try_into().unwrap()) as usize;
-    let prefix_count = u16::from_be_bytes(blob.get(7..9).ok_or("обрезанное дерево")?.try_into().unwrap()) as usize;
+    let prefix_count = u16::from_be_bytes(blob.get(7..9).ok_or("truncated tree")?.try_into().unwrap()) as usize;
     let mut pos = 9usize;
     let mut prefixes = Vec::with_capacity(prefix_count);
     for _ in 0..prefix_count {
-        let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанное дерево")?.try_into().unwrap()) as usize;
+        let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated tree")?.try_into().unwrap()) as usize;
         pos += 2;
-        prefixes.push(blob.get(pos..pos + len).ok_or("обрезанное дерево")?.to_vec());
+        prefixes.push(blob.get(pos..pos + len).ok_or("truncated tree")?.to_vec());
         pos += len;
     }
     let mut members = Vec::with_capacity(count);
     for _ in 0..count {
-        let mode = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный рецепт")?.try_into().unwrap()) as u32 ^ MODE_PRIOR;
-        let kind = *blob.get(pos + 2).ok_or("обрезанный рецепт")?;
-        let path_len = u16::from_be_bytes(blob.get(pos + 3..pos + 5).ok_or("обрезанный путь")?.try_into().unwrap()) as usize;
+        let mode = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated recipe")?.try_into().unwrap()) as u32 ^ MODE_PRIOR;
+        let kind = *blob.get(pos + 2).ok_or("truncated recipe")?;
+        let path_len = u16::from_be_bytes(blob.get(pos + 3..pos + 5).ok_or("truncated path")?.try_into().unwrap()) as usize;
         pos += 5;
-        let path = String::from_utf8(blob.get(pos..pos + path_len).ok_or("обрезанный путь")?.to_vec()).map_err(|_| "путь не utf-8")?;
+        let path = String::from_utf8(blob.get(pos..pos + path_len).ok_or("truncated path")?.to_vec()).map_err(|_| "path is not utf-8")?;
         pos += path_len;
         safe_relative(&path)?;
-        let raw_len = u32::from_be_bytes(blob.get(pos..pos + 4).ok_or("обрезанный рецепт")?.try_into().unwrap()) as usize;
-        let piece_count = u32::from_be_bytes(blob.get(pos + 4..pos + 8).ok_or("обрезанный рецепт")?.try_into().unwrap()) as usize;
+        let raw_len = u32::from_be_bytes(blob.get(pos..pos + 4).ok_or("truncated recipe")?.try_into().unwrap()) as usize;
+        let piece_count = u32::from_be_bytes(blob.get(pos + 4..pos + 8).ok_or("truncated recipe")?.try_into().unwrap()) as usize;
         pos += 8;
         let flag_len = piece_count.div_ceil(8);
-        let flags = blob.get(pos..pos + flag_len).ok_or("обрезанные флаги")?.to_vec();
+        let flags = blob.get(pos..pos + flag_len).ok_or("truncated flags")?.to_vec();
         pos += flag_len;
         let mut bytes = Vec::with_capacity(raw_len);
         for i in 0..piece_count {
             let word = flags[i / 8] & (1 << (i % 8)) != 0;
             if !word {
-                bytes.push(*blob.get(pos).ok_or("обрезанный разделитель")?);
+                bytes.push(*blob.get(pos).ok_or("truncated separator")?);
                 pos += 1;
                 continue;
             }
-            let mark = *blob.get(pos).ok_or("обрезанный фрагмент")?;
+            let mark = *blob.get(pos).ok_or("truncated fragment")?;
             pos += 1;
             if mark == 1 {
-                let id = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный префикс")?.try_into().unwrap()) as usize;
+                let id = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated prefix")?.try_into().unwrap()) as usize;
                 pos += 2;
-                let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный хвост")?.try_into().unwrap()) as usize;
+                let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated tail")?.try_into().unwrap()) as usize;
                 pos += 2;
-                let suffix = blob.get(pos..pos + len).ok_or("обрезанный хвост")?;
+                let suffix = blob.get(pos..pos + len).ok_or("truncated tail")?;
                 pos += len;
-                bytes.extend_from_slice(prefixes.get(id).ok_or("битый префикс")?);
+                bytes.extend_from_slice(prefixes.get(id).ok_or("broken prefix")?);
                 bytes.extend_from_slice(suffix);
             } else if mark == 0 {
-                let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный фрагмент")?.try_into().unwrap()) as usize;
+                let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated fragment")?.try_into().unwrap()) as usize;
                 pos += 2;
-                bytes.extend_from_slice(blob.get(pos..pos + len).ok_or("обрезанный фрагмент")?);
+                bytes.extend_from_slice(blob.get(pos..pos + len).ok_or("truncated fragment")?);
                 pos += len;
             } else {
-                return Err("битый фрагмент".into());
+                return Err("broken fragment".into());
             }
         }
         if bytes.len() != raw_len || kind != 0 {
-            return Err(format!("рецепт не собрал {path}"));
+            return Err(format!("recipe did not rebuild {path}"));
         }
         members.push(Member { path, kind, mode, bytes });
     }
@@ -481,46 +467,46 @@ fn unpack_indices(data: &[u8], count: usize, width: u8) -> Option<Vec<u16>> {
 
 fn unpack_set(blob: &[u8]) -> Result<Opened, String> {
     if blob.len() < 8 || &blob[..4] != MAGIC || blob[4] != VERSION_SET {
-        return Err("внутри печати нет рецепта BORR".into());
+        return Err("the seal does not contain a BORR recipe".into());
     }
     let count = u16::from_be_bytes(blob[5..7].try_into().unwrap()) as usize;
-    let dict_len = u16::from_be_bytes(blob[7..9].try_into().map_err(|_| "обрезанный словарь")?) as usize;
-    let width = *blob.get(9).ok_or("обрезанный словарь")?;
+    let dict_len = u16::from_be_bytes(blob[7..9].try_into().map_err(|_| "truncated dictionary")?) as usize;
+    let width = *blob.get(9).ok_or("truncated dictionary")?;
     if width == 0 || width > 16 || dict_len == 0 {
-        return Err("битый словарь".into());
+        return Err("broken dictionary".into());
     }
     let mut pos = 10usize;
     let mut dict = Vec::with_capacity(dict_len);
     for _ in 0..dict_len {
-        let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный словарь")?.try_into().unwrap()) as usize;
+        let len = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated dictionary")?.try_into().unwrap()) as usize;
         pos += 2;
-        let piece = blob.get(pos..pos + len).ok_or("обрезанный словарь")?;
+        let piece = blob.get(pos..pos + len).ok_or("truncated dictionary")?;
         pos += len;
         dict.push(piece.to_vec());
     }
     let mut members = Vec::with_capacity(count);
     for _ in 0..count {
-        let mode = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный рецепт")?.try_into().unwrap()) as u32 ^ MODE_PRIOR;
-        let kind = *blob.get(pos + 2).ok_or("обрезанный рецепт")?;
-        let path_len = u16::from_be_bytes(blob.get(pos + 3..pos + 5).ok_or("обрезанный путь")?.try_into().unwrap()) as usize;
+        let mode = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated recipe")?.try_into().unwrap()) as u32 ^ MODE_PRIOR;
+        let kind = *blob.get(pos + 2).ok_or("truncated recipe")?;
+        let path_len = u16::from_be_bytes(blob.get(pos + 3..pos + 5).ok_or("truncated path")?.try_into().unwrap()) as usize;
         pos += 5;
-        let path = String::from_utf8(blob.get(pos..pos + path_len).ok_or("обрезанный путь")?.to_vec()).map_err(|_| "путь не utf-8")?;
+        let path = String::from_utf8(blob.get(pos..pos + path_len).ok_or("truncated path")?.to_vec()).map_err(|_| "path is not utf-8")?;
         pos += path_len;
         safe_relative(&path)?;
-        let raw_len = u32::from_be_bytes(blob.get(pos..pos + 4).ok_or("обрезанный рецепт")?.try_into().unwrap()) as usize;
-        let index_count = u32::from_be_bytes(blob.get(pos + 4..pos + 8).ok_or("обрезанный рецепт")?.try_into().unwrap()) as usize;
+        let raw_len = u32::from_be_bytes(blob.get(pos..pos + 4).ok_or("truncated recipe")?.try_into().unwrap()) as usize;
+        let index_count = u32::from_be_bytes(blob.get(pos + 4..pos + 8).ok_or("truncated recipe")?.try_into().unwrap()) as usize;
         pos += 8;
         let packed_len = (index_count * width as usize).div_ceil(8);
-        let packed = blob.get(pos..pos + packed_len).ok_or("обрезанный список")?;
+        let packed = blob.get(pos..pos + packed_len).ok_or("truncated list")?;
         pos += packed_len;
-        let indices = unpack_indices(packed, index_count, width).ok_or("битый список")?;
+        let indices = unpack_indices(packed, index_count, width).ok_or("broken list")?;
         let mut bytes = Vec::with_capacity(raw_len);
         for idx in indices {
-            let piece = dict.get(idx as usize).ok_or("битый индекс")?;
+            let piece = dict.get(idx as usize).ok_or("broken index")?;
             bytes.extend_from_slice(piece);
         }
         if bytes.len() != raw_len || kind != 0 {
-            return Err(format!("рецепт не собрал {path}"));
+            return Err(format!("recipe did not rebuild {path}"));
         }
         members.push(Member { path, kind, mode, bytes });
     }
@@ -542,7 +528,7 @@ pub struct Check {
 
 pub fn unpack_members(blob: &[u8]) -> Result<Opened, String> {
     if blob.starts_with(b"NRM1") {
-        let plain = crate::codec::norm_unwrap(blob).ok_or("нормализация не собрала рецепт")?;
+        let plain = crate::codec::norm_unwrap(blob).ok_or("normalization did not rebuild the recipe")?;
         return unpack_members(&plain);
     }
     if blob.len() >= 5 && blob.get(..4) == Some(MAGIC) && blob[4] == VERSION_SET {
@@ -552,7 +538,7 @@ pub fn unpack_members(blob: &[u8]) -> Result<Opened, String> {
         return unpack_prefix(blob);
     }
     if blob.len() < 7 || &blob[..4] != MAGIC || blob[4] != VERSION {
-        return Err("внутри печати нет рецепта BORR".into());
+        return Err("the seal does not contain a BORR recipe".into());
     }
     let count = u16::from_be_bytes(blob[5..7].try_into().unwrap()) as usize;
     let mut pos = 7;
@@ -560,7 +546,7 @@ pub fn unpack_members(blob: &[u8]) -> Result<Opened, String> {
     let mut members = Vec::with_capacity(count);
     for _ in 0..count {
         if pos + 21 > blob.len() {
-            return Err("обрезанный рецепт".into());
+            return Err("truncated recipe".into());
         }
         let mode = u16::from_be_bytes(blob[pos..pos + 2].try_into().unwrap()) as u32 ^ MODE_PRIOR;
         let kind = blob[pos + 2];
@@ -573,26 +559,26 @@ pub fn unpack_members(blob: &[u8]) -> Result<Opened, String> {
         let raw_len = u32::from_be_bytes(blob[pos + 13..pos + 17].try_into().unwrap()) as usize;
         let pay_len = u32::from_be_bytes(blob[pos + 17..pos + 21].try_into().unwrap()) as usize;
         pos += 21;
-        let suffix = blob.get(pos..pos + suffix_len).ok_or("обрезанный путь")?;
+        let suffix = blob.get(pos..pos + suffix_len).ok_or("truncated path")?;
         pos += suffix_len;
-        let payload = blob.get(pos..pos + pay_len).ok_or("обрезанный остаток")?;
+        let payload = blob.get(pos..pos + pay_len).ok_or("truncated remainder")?;
         pos += pay_len;
         if keep > previous.len() {
-            return Err("битый префикс пути".into());
+            return Err("broken path prefix".into());
         }
         let mut path = previous[..keep].to_vec();
         path.extend_from_slice(suffix);
         previous = path.clone();
-        let path = String::from_utf8(path).map_err(|_| "путь не utf-8")?;
+        let path = String::from_utf8(path).map_err(|_| "path is not utf-8")?;
         safe_relative(&path)?;
         let bytes = if kind == 1 {
             Vec::new()
         } else if kind == 2 {
             payload.to_vec()
         } else if kind == 0 {
-            decode_bytes(codec, pred, stride, bias, payload, raw_len).ok_or_else(|| format!("рецепт не собрал {path}"))?
+            decode_bytes(codec, pred, stride, bias, payload, raw_len).ok_or_else(|| format!("recipe did not rebuild {path}"))?
         } else {
-            return Err(format!("неизвестный вид записи {kind}"));
+            return Err(format!("unknown record kind {kind}"));
         };
         members.push(Member { path, kind, mode, bytes });
     }
@@ -624,17 +610,17 @@ fn read_checks(blob: &[u8], mut pos: usize, members: Vec<Member>) -> Result<Open
     let mut checks = Vec::new();
     if blob.get(pos..pos + 4) == Some(b"MEM1") {
         pos += 4;
-        let records = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("обрезанный MEM1")?.try_into().unwrap()) as usize;
+        let records = u16::from_be_bytes(blob.get(pos..pos + 2).ok_or("truncated MEM1")?.try_into().unwrap()) as usize;
         pos += 2;
         if records != members.len() {
-            return Err("число якорей не сходится".into());
+            return Err("anchor count does not match".into());
         }
         for member in &members {
-            let contract = *blob.get(pos).ok_or("обрезанный якорь")?;
-            let nlayers = *blob.get(pos + 1).ok_or("обрезанный якорь")? as usize;
+            let contract = *blob.get(pos).ok_or("truncated anchor")?;
+            let nlayers = *blob.get(pos + 1).ok_or("truncated anchor")? as usize;
             pos += 2 + nlayers;
             pos += 2;
-            let hard = blob.get(pos..pos + 32).ok_or("обрезанный якорь")?;
+            let hard = blob.get(pos..pos + 32).ok_or("truncated anchor")?;
             pos += 64;
             let actual = if member.kind == 0 { sha256(&member.bytes) } else { sha256(b"") };
             let anchor = if contract == 0 && hard == actual.as_slice() {
@@ -648,7 +634,7 @@ fn read_checks(blob: &[u8], mut pos: usize, members: Vec<Member>) -> Result<Open
                 anchor,
             });
             if anchor != "match" {
-                return Err(format!("контрольная сумма не сошлась: {}", member.path));
+                return Err(format!("checksum did not match: {}", member.path));
             }
         }
     }
@@ -658,10 +644,10 @@ fn read_checks(blob: &[u8], mut pos: usize, members: Vec<Member>) -> Result<Open
 fn safe_relative(path: &str) -> Result<(), String> {
     let p = Path::new(path);
     if p.is_absolute() {
-        return Err(format!("абсолютный путь {path}"));
+        return Err(format!("absolute path {path}"));
     }
     if p.components().any(|part| matches!(part, Component::ParentDir | Component::RootDir)) {
-        return Err(format!("путь выходит из папки {path}"));
+        return Err(format!("path leaves the folder {path}"));
     }
     Ok(())
 }

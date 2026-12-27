@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let folderField = NSTextField(string: "")
     private let video = NSSlider(value: 0, minValue: 0, maxValue: 9, target: nil, action: nil)
     private let videoValue = NSTextField(labelWithString: "Original — keep the source video")
-    private let textCheck = NSButton(checkboxWithTitle: "Progressive — compress the meaning", target: nil, action: nil)
+    private let textCheck = NSButton(checkboxWithTitle: "Meaning — rewrite text and re-encode pictures", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "")
     private let runButton = NSButton(title: "Pack", target: nil, action: nil)
     private let sealedKey = NSTextField(labelWithString: "")
@@ -49,8 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var process: Process?
     private var archive: URL?
     private var keyCopied = false
-    /// The 0.1.2 engine has no video and text options.
-    private lazy var hasMeaningOptions = engineHelp().contains("--video")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -81,6 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem()
         menu.addItem(appItem)
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About BORR", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit BORR", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
 
@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         video.action = #selector(videoChanged)
         videoValue.font = .systemFont(ofSize: 12)
         videoChanged()
-        textCheck.state = .on
+        textCheck.state = .off
         status.maximumNumberOfLines = 3
         status.preferredMaxLayoutWidth = 512
 
@@ -144,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         folderLabel = folderBlock.views.first as? NSTextField
         keyRow = labeled("Key", keyField)
         videoRow = labeled("Video", videoBlock)
-        textRow = labeled("Text", textCheck)
+        textRow = labeled("Content", textCheck)
         grid.setViews([
             labeled("Mode", mode),
             pathBlock,
@@ -247,8 +247,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         folderField.stringValue = ""
         keyField.stringValue = ""
         keyRow.isHidden = packing
-        videoRow.isHidden = !packing || !hasMeaningOptions
-        textRow.isHidden = !packing || !hasMeaningOptions
+        videoRow.isHidden = !packing
+        textRow.isHidden = !packing
         runButton.title = packing ? "Pack" : "Unpack"
         status.stringValue = packing
             ? "BORR makes a new key for every archive and shows it when the archive is ready."
@@ -320,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             status.stringValue = "Choose an existing folder for the result."
             return
         }
-        if packing && hasMeaningOptions && !confirmMeaningLoss() {
+        if packing && needsLossWarning() && !confirmMeaningLoss() {
             return
         }
         let key = packing ? ArchiveKey.generate() : ArchiveKey.normalize(keyField.stringValue)
@@ -333,10 +333,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ? freeURL(in: target, name: source.lastPathComponent, suffix: ".borr")
             : freeURL(in: target, name: source.deletingPathExtension().lastPathComponent + "-unpacked", suffix: "")
         var args = [packing ? "pack" : "unpack", source.path, "--key", key, "--out", output.path]
-        if packing && hasMeaningOptions {
+        if packing {
             let choice = Int(video.doubleValue.rounded())
             args.append(contentsOf: ["--video", choice == 0 ? "original" : String(choice)])
-            args.append(contentsOf: ["--text", textCheck.state == .on ? "progressive" : "asis"])
+            args.append(contentsOf: ["--text", textCheck.state == .on ? "meaning" : "exact"])
         }
 
         setControls(enabled: false)
@@ -354,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     NSWorkspace.shared.activateFileViewerSelecting([output])
                 } else {
                     if !packing { self.removeFailedOutput(output) }
-                    self.status.stringValue = text.contains("неверный ключ")
+                    self.status.stringValue = text.contains("wrong key")
                         ? "This key does not open the archive."
                         : (text.isEmpty ? "The run failed." : text)
                 }
@@ -383,10 +383,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.process = nil
         let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return (process.terminationStatus == 0, text)
-    }
-
-    private func engineHelp() -> String {
-        runEngine(["pack", "--help"]).1
     }
 
     /// The engine overwrites. A replaced archive would take its key with it,
@@ -447,7 +443,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         modeChanged()
     }
 
-    /// Meaning compression is on by default. Text and pictures do not come back as the original files.
+    private func needsLossWarning() -> Bool {
+        textCheck.state == .on || Int(video.doubleValue.rounded()) > 0
+    }
+
+    /// Meaning and a raised video slider do not return the original files.
     private func confirmMeaningLoss() -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -455,10 +455,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if textCheck.state == .on {
             alert.messageText = "Text and pictures will not come back as the original files."
             parts.append("Text comes back shorter and rewritten.")
+            parts.append("Pictures come back re-encoded.")
         } else {
-            alert.messageText = "Pictures will not come back as the original files."
+            alert.messageText = "Video will not come back as the original file."
         }
-        parts.append("Pictures come back re-encoded.")
         let level = Int(video.doubleValue.rounded())
         if level == 0 {
             parts.append("Video stays without re-encoding.")

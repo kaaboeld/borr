@@ -10,6 +10,24 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-27
+
+### Changed
+
+- Exact mode is the default. Packing keeps the original bytes unless Meaning is turned on.
+- The command line, errors, and `unpack.log` are in English. Internal pack timers are no longer printed.
+- The app labels Meaning instead of Progressive, and asks before a lossy pack.
+
+### Added
+
+- The app has an icon and an About window.
+- The site publishes SHA-256 sums for the downloads.
+
+### Removed
+
+- The leftover `borr-pack`, `borr-unpack`, and `borr-crystal` programs. Packing and unpacking stay in `borr`.
+- Internal pack timers and the per-file codec report. A pack prints the archive, its size, and the seal.
+
 ## [0.1.3] - 2026-12-25
 
 ### Added
@@ -26,22 +44,13 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 - Copy and paste shortcuts work in the app.
 
-- Warn before packing text and pictures with meaning compression
-- Fix app
-- Add the semantic text, picture, and video codecs
-- Record degree-5 video metrics and the 4.0× compression ratio.
-- Record the replacement-set metrics and the 9227641-byte video archive.
-- Keep local planning notes out of the repository.
-
 ## [0.1.2] - 2026-12-20
 
 ### Changed
 
 - The release ships two macOS downloads: the CLI binary `borr`, and the desktop app `BORR.app`.
 - The CLI packs with `borr pack` and unpacks with `borr unpack`. The key is required.
-
-- Ship one CLI binary and a macOS desktop app.
-- Rewrite the README in English to match the documentation.
+- The README is in English and matches the documentation.
 
 ## [0.1.1] - 2026-12-20
 
@@ -51,10 +60,6 @@ The version source is [`VERSION`](VERSION). The same number is written to
 - Binary builds go through `scripts/build.sh`. Releases are built by `scripts/release.sh`.
 - The site lives in a separate `borr-site` repository for Vercel.
 - Locally, the archiver project and the site sit side by side under `Work/expo/borr`.
-
-- Record the sibling site layout and English changelog
-- Move the site into its own repository
-- Initial BORR tree
 
 ## [0.1.0] - 2026-12-20
 

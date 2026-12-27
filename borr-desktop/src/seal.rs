@@ -49,7 +49,7 @@ pub(crate) fn seal_prepared(plain: &[u8], prepared: &PreparedSeal) -> Result<Vec
     let (enc_key, mac_key) = split_keys(&prepared.key, &prepared.salt);
     let ct = aes::seal(&enc_key, &mac_key, &prepared.nonce, &header, plain);
     if ct.len() as u64 != cipher_len {
-        return Err(BorrError::Format("размер шифртекста".into()));
+        return Err(BorrError::Format("ciphertext size does not match".into()));
     }
     let mut out = header;
     out.extend_from_slice(&ct);
@@ -64,10 +64,10 @@ pub(crate) fn key_from_password(blob: &[u8], password: &str) -> Result<[u8; 32],
 
 pub fn open_header(blob: &[u8]) -> Result<PublicHeader, BorrError> {
     if blob.len() < HEADER_LEN || &blob[..4] != MAGIC {
-        return Err(BorrError::Format("это не запечатанный архив .borr".into()));
+        return Err(BorrError::Format("this is not a sealed .borr archive".into()));
     }
     if blob[4] != VERSION || blob[5] != KDF_PBKDF2 || blob[6] != AEAD_AES256_CTR_HMAC {
-        return Err(BorrError::Format("неизвестная версия печати".into()));
+        return Err(BorrError::Format("unknown seal version".into()));
     }
     let mut salt = [0u8; SALT_LEN];
     let mut nonce = [0u8; NONCE_LEN];
@@ -75,7 +75,7 @@ pub fn open_header(blob: &[u8]) -> Result<PublicHeader, BorrError> {
     nonce.copy_from_slice(&blob[24..36]);
     let cipher_len = u64::from_be_bytes(blob[36..44].try_into().unwrap());
     if blob.len() as u64 != HEADER_LEN as u64 + cipher_len {
-        return Err(BorrError::Format("размер архива не сходится с заголовком".into()));
+        return Err(BorrError::Format("archive size does not match the header".into()));
     }
     Ok(PublicHeader { version: blob[4], salt, nonce, cipher_len })
 }
@@ -91,7 +91,7 @@ pub fn open(blob: &[u8], password: &str) -> Result<Vec<u8>, BorrError> {
 
 fn require_password(password: &str) -> Result<(), BorrError> {
     if password.is_empty() {
-        Err(BorrError::Usage("нужен --key".into()))
+        Err(BorrError::Usage("need --key".into()))
     } else {
         Ok(())
     }

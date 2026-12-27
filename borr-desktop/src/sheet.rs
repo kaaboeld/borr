@@ -13,7 +13,6 @@ pub fn debug_tokens(xml: &[u8]) -> String {
             Token::Match(len, dist) => lines.push(format!("M {len} {dist}")),
         }
     }
-    let _ = std::fs::write("/tmp/sheet.mine.tokens", lines.join("\n"));
     format!("mine tokens {}", tokens.len())
 }
 
@@ -24,7 +23,6 @@ pub fn debug_deflate(xml: &[u8], want: &[u8]) -> String {
     let inflated = inflate(&got);
     let round = inflated.as_deref() == Some(xml);
     let same = got == want;
-    let _ = std::fs::write("/tmp/sheet.mine.deflate", &got);
     format!("deflate got {} want {} same {} inflate_round {}", got.len(), want.len(), same, round)
 }
 
