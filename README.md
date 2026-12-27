@@ -6,7 +6,23 @@ BORR seals a file or a folder into one archive. The key is required to pack and 
 
 Exact mode is the default. The file you open is the file you packed. Meaning mode is optional: it keeps the sense of text and rebuilds the rest, so the wording and the picture bytes may change.
 
-On the published Meaning test set, a text file of 2.10 MB becomes 0.15 MB. On the same text, 7-zip writes 0.62 MB and ZIP writes 0.79 MB. Those Meaning numbers are lossy. Exact mode is lossless.
+ZIP and 7-zip store the bytes. They can pack a folder with no password, and anyone who gets that archive can open it. BORR always seals the archive. Without the key the archive is worthless.
+
+The size win is Meaning mode, plus audio. On the published set below, BORR writes 3.37 MB where 7-zip writes 11.32 MB and ZIP writes 12.06 MB. Exact mode is lossless and returns the original bytes. The table is Meaning mode, except audio, which stays unchanged.
+
+## Comparison
+
+Each file is packed on its own. Sizes are MB.
+
+| content | source | BORR | 7-zip | ZIP | BORR vs source |
+|---|---:|---:|---:|---:|---:|
+| text | 2.10 | 0.15 | 0.62 | 0.79 | 14× |
+| picture | 0.61 | 0.06 | 0.61 | 0.61 | 10× |
+| audio | 2.61 | 0.69 | 0.87 | 1.44 | 3.8× |
+| video | 9.84 | 2.43 | 9.23 | 9.22 | 4.0× |
+| total | 15.15 | 3.37 | 11.32 | 12.06 | 4.5× |
+
+Text is 2 MiB of the Silesia corpus. The picture is PNG. Audio is WAV. Video is MP4 packed with `--video 5`. Text comes back with the meaning and about a sixth of the words. The picture and the video come back re-encoded. Audio comes back byte-identical. 7-zip and ZIP are lossless. Full figures: [`borr-desktop/docs/BORR-METRICS.md`](borr-desktop/docs/BORR-METRICS.md).
 
 ## Privacy and the key
 

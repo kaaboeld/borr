@@ -10,6 +10,10 @@ The version source is [`VERSION`](VERSION). The same number is written to
 
 ## [Unreleased]
 
+### Changed
+
+- The README compares BORR with 7-zip and ZIP, and states the size win and the key requirement.
+
 ## [0.1.4] - 2026-12-27
 
 ### Changed
